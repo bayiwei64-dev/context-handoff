@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="14" y1="14" x2="114" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="34" y1="36" x2="94" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="url(#bg)"/>
+  <!-- Back window (old context) -->
+  <rect x="28" y="34" width="44" height="40" rx="8" stroke="#BFDBFE" stroke-width="4.5" fill="rgba(255,255,255,0.12)"/>
+  <line x1="36" y1="47" x2="60" y2="47" stroke="#BFDBFE" stroke-width="4" stroke-linecap="round"/>
+  <line x1="36" y1="57" x2="54" y2="57" stroke="#BFDBFE" stroke-width="4" stroke-linecap="round"/>
+  <!-- Front window (fresh context) -->
+  <rect x="56" y="54" width="44" height="40" rx="8" stroke="url(#glow)" stroke-width="4.5" fill="#1E1B4B" fill-opacity="0.35"/>
+  <!-- Handoff arrow -->
+  <path d="M68 74H88M88 74L80 66M88 74L80 82" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Spark / threshold indicator -->
+  <circle cx="94" cy="34" r="7" fill="#34D399"/>
+</svg>

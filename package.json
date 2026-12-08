@@ -1,0 +1,47 @@
+{
+  "name": "context-handoff",
+  "version": "1.2.0",
+  "description": "Monitor AI conversation context length, prompt with an interactive handoff card when crossing a threshold, generate a structured handoff document, and seamlessly spawn a fresh conversation window to continue the task.",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build:ui": "vite build",
+    "build": "npm run build:ui",
+    "test": "node scripts/test-hook.mjs",
+    "test:hook": "node scripts/test-hook.mjs",
+    "install:local": "node install.mjs",
+    "uninstall:local": "node install.mjs --uninstall",
+    "status": "node install.mjs --status"
+  },
+  "keywords": [
+    "antigravity",
+    "codex",
+    "claude-code",
+    "mcp",
+    "mcp-app",
+    "context-handoff",
+    "llm",
+    "ai-plugin",
+    "context-rot"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/bayiwei64-dev/context-handoff#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bayiwei64-dev/context-handoff.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bayiwei64-dev/context-handoff/issues"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.25.0 || ^4.0.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "vite": "^6.2.0",
+    "vite-plugin-singlefile": "^2.2.0"
+  }
+}

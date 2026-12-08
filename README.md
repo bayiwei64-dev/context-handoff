@@ -1,0 +1,251 @@
+<div align="center">
+
+# Context Handoff
+
+**English** | [简体中文](./README.zh-CN.md)
+
+**Cross-harness AI context rot monitor, threshold alert, and one-click lossless handoff plugin** — built natively for **Antigravity**, **OpenAI Codex**, and **Claude Code**.
+
+[![CI](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-v1.2.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.2.0)
+[![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](#quick-start)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+</div>
+
+---
+
+## Why Context Handoff?
+
+When an AI coding session stretches across dozens of turns and grows past **256k–500k+ tokens**, **Context Rot** sets in: models forget early constraints, repeat failed debugging loops, slow down, and burn tokens rapidly.
+
+**Context Handoff** keeps your workflow uninterrupted and sharp:
+
+1. **Real-Time Exact Token Monitoring** — tracks true per-turn context usage in milliseconds (`~1.4 ms` reverse tail-read on ~9 MB JSONL logs; `~45–53 ms` warm indexed read-only query on a 467 MB Codex SQLite history database).
+2. **Non-Intrusive Threshold Alerts** — when usage crosses your threshold (default `256k`), pops up an interactive MCP App handoff card in Antigravity (or a clear confirmation prompt in Claude Code) — never hijacking or spawning windows without your explicit consent.
+3. **High-Signal Structured Handoff Document** — distills the session into a crisp, zero-noise handoff brief covering goals, completed milestones, key file changes, hard-won pitfalls, and exact next steps.
+4. **One-Click Fresh Window Continuation** — automatically launches a clean new conversation window carrying your chosen **Model** and **Reasoning Effort** to pick up seamlessly where you left off.
+
+---
+
+## Multi-Harness Capability Matrix (Honest & Exact)
+
+| Capability | Antigravity | Claude Code | OpenAI Codex |
+| --- | --- | --- | --- |
+| **Automatic Context Monitor Hook** | ✅ Native `SessionStart` + `PreInvocation` hooks | ✅ `UserPromptSubmit` hook (safely merged into `~/.claude/settings.json` with automatic `.bak` backup) | ⚙️ MCP + Skill + live read-only SQLite/JSONL inspection (Codex CLI hooks require persistent trust and lack a stable standalone config CLI, so the installer **deliberately does not write** `~/.codex/hooks.json`) |
+| **Exact Token Parsing** | ✅ `input_tokens + cache_read_tokens + output_tokens` (skips 0-token aborted rows; auto-resets alert state after compaction drops) | ✅ `input_tokens + cache_creation + cache_read + output_tokens` | ✅ Prioritizes exact per-turn `last_token_usage` + `model_context_window` from `.jsonl` / SQLite (**never misuses** cumulative `total_token_usage` or `threads.tokens_used`); post-compaction `thread_items` byte estimates are explicitly labeled `estimated` |
+| **Session Store Discovery** | ✅ `~/.gemini/antigravity*/brain/*` + `annotations/*.pbtxt` | ✅ `~/.claude/projects/**/*.jsonl` | ✅ **Zero-dep read-only SQLite** (`~/.codex/state_5.sqlite` + `thread_history_1.sqlite` via built-in `node:sqlite` on Node 22+, `{ readOnly: true }`) + `sessions/*.jsonl` / `archived_sessions/*.jsonl` (auto-falls back to JSONL on Node 18/20) |
+| **Multi-Window Focus & Switching** | ✅ Reads `annotations/*.pbtxt` `last_user_view_time` for **instant passive tab-click syncing** + stale `aux-pane` cache replay guard + strict `0 tokens` for brand-new blank tabs + header conversation switcher | ✅ Honors `CLAUDE_SESSION_ID` first, then prioritizes sessions matching active project `cwd` while keeping other active directories selectable in the switcher | ✅ Honors `CODEX_THREAD_ID` first, then prioritizes threads matching active project `cwd` (normalizing Windows `\\?\` extended paths) and auto-filters background subagent threads |
+| **User Interface** | ✅ Native **MCP App interactive card** (inline card + side pane + full panel) | ✅ MCP tools + `/handoff` slash command | ✅ MCP tools + `~/.codex/skills/context-handoff/SKILL.md` |
+| **Fresh Window Spawning** | ✅ Native `ConversationService/CreateConversation` | ✅ Opens a new terminal running `claude --model ... --effort ...` (supports `--headless`) | ✅ Opens a new terminal running `codex --model ... -c model_reasoning_effort=...` (supports `--headless`) |
+| **Dynamic Model & Reasoning Discovery** | ✅ Live `agy models` discovery (cached locally; hides redundant tier aliases; strictly isolated to Antigravity models) | ✅ Reads `~/.claude/settings.json`, recent usage, and official aliases (`opus` / `sonnet` / `haiku`) | ✅ Reads visible models and `supported_reasoning_levels` from `~/.codex/models_cache.json` |
+
+---
+
+## Key Highlights
+
+- **Zero-Latency Passive Window Switching & Multi-Terminal Awareness (`v1.2.0`)**:
+  - **Antigravity**: Reads `last_user_view_time` from `annotations/*.pbtxt` so simply clicking another open tab syncs the side pane immediately — even before you send a message. Includes a replay guard preventing stale `aux-pane` cached results from overwriting fresh live data, and strictly reports `0 tokens` for newly opened blank conversations.
+  - **OpenAI Codex**: Native zero-dependency read-only support for modern Codex SQLite storage (`state_5.sqlite` + `thread_history_1.sqlite`), seamlessly merged and deduplicated with `sessions/*.jsonl` and `archived_sessions/*.jsonl`. Gracefully falls back to JSONL scanning on Node 18/20 without native addons.
+  - **Claude Code & Codex `cwd` Matching**: Binds to `CLAUDE_SESSION_ID` / `CODEX_THREAD_ID` when present, or automatically ranks concurrent terminals by active project `cwd` (labeling focus source clearly as `env`, `cwd-match`, `user-view`, or `activity`) while keeping sessions from other projects accessible in the switcher.
+- **Zero-Hardcoding Dynamic Model Picker + Linked Reasoning Effort**:
+  - Strictly isolates models per active harness — Codex models never bleed into Antigravity (and vice versa).
+  - When live discovery succeeds, Antigravity displays only `Follow current conversation model` + real model families + `Custom model ID`.
+  - **Reasoning Effort** pills adapt dynamically to the selected model family (e.g., `Low / Medium / High / XHigh`, `Low / Medium / High`, or `Carbon / Argon / Neon`), and support keeping the current model while only changing reasoning effort.
+- **Built for the 1M+ Context Window Era**:
+  - Default alert threshold: `256k` (presets: `128k / 256k / 512k / 768k / 1M` + custom).
+  - Default reference context window: `1M` (presets: `200k / 512k / 1M / 2M` + custom up to `4M`).
+- **Safe Cross-Platform Launching & Non-Destructive Install**:
+  - Windows terminal spawning passes arguments via PowerShell UTF-16LE `-EncodedCommand`, completely immune to spaces, CJK titles, quotes, `;`, and `&` shell metacharacters; macOS AppleScript and Linux terminal launchers are similarly escaped and hardened.
+
+---
+
+## Quick Start
+
+**Requirements**: **Node.js >= 18.0.0** (**Node.js 22+** recommended to enable built-in zero-dependency `node:sqlite` read-only queries for modern Codex databases; Node 18/20 automatically falls back to JSONL scanning).
+
+```bash
+git clone https://github.com/bayiwei64-dev/context-handoff.git
+cd context-handoff
+npm install
+npm run build
+
+# Auto-detect installed harnesses (Antigravity / Codex / Claude Code) and install
+node install.mjs --target auto
+```
+
+### Install, Status & Uninstall Commands
+
+```bash
+# Inspect installation, hooks, MCP, and Codex SQLite status across all 3 harnesses
+node install.mjs --status
+# or: npm run status
+
+# Install to specific harness(es) (comma-separated, supports --dry-run preview)
+node install.mjs --target antigravity
+node install.mjs --target codex,claude-code --dry-run
+node install.mjs --target all
+
+# Non-destructive uninstall (preserves handoff history, config, and unrelated Claude hooks)
+node install.mjs --uninstall --target auto
+# or: npm run uninstall:local
+
+# Full cleanup including local handoff documents and config
+node install.mjs --uninstall --target all --purge-data
+```
+
+---
+
+## Architecture & Workflow
+
+```text
+Active AI Conversation (Antigravity / Claude Code / OpenAI Codex)
+   │
+   ├── Antigravity: SessionStart Hook + annotations/*.pbtxt (last_user_view_time) passive tab tracking
+   ├── Claude Code: UserPromptSubmit Hook + CLAUDE_SESSION_ID / cwd-aware matching
+   └── OpenAI Codex: Read-only SQLite (state_5 + thread_history_1) + JSONL + CODEX_THREAD_ID / cwd matching
+   │
+   ▼ PreInvocation / UserPromptSubmit Hook (scripts/context-monitor.mjs)
+Reverse chunked tail-read (~1.4 ms on ~9 MB JSONL) -> Exact per-turn token count
+   │
+   ├─ Below threshold / Snoozed / Muted ──► Silent pass-through (zero interruption)
+   │
+   └─ Threshold crossed (default 256k tokens)
+         │
+         ▼ Antigravity renders MCP App interactive card / CLI harness shows confirmation prompt
+   ┌──────────────────────────────────────────────────────────────┐
+   │  Context Handoff                           [Threshold Alert] │
+   │  Window: [⚡ Auto-follow active · Auth Refactor (268.9k)  ▾] │
+   │  268.9k tokens (exact)       Threshold 256k · 100% of limit  │
+   │  [🚀 Save Handoff & Open Fresh Window] [Snooze +128k] [Mute] │
+   └──────────────────────────────────────────────────────────────┘
+         │ User confirms
+         ▼ handoff Skill
+   1. Distills high-signal structured handoff brief -> saves via save_handoff_doc
+   2. Runs scripts/spawn-window.mjs with resolved Model & Reasoning Effort
+   3. Clean new conversation window resumes the task immediately
+```
+
+---
+
+## Configuration Reference
+
+Changes made in the Antigravity card's **⚙️ Settings** drawer take effect immediately and are atomically persisted to `config.json` in each harness's plugin data directory:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `enabled` | `true` | Enable or pause automatic threshold monitoring |
+| `thresholdTokens` | `256000` | Alert threshold in tokens (`128k / 256k / 512k / 768k / 1M` or custom) |
+| `contextWindowTokens` | `1000000` | Reference context window size (`200k / 512k / 1M / 2M` or custom up to `4M`) |
+| `snoozeStepTokens` | `128000` | Token increment added when clicking **Snooze** |
+| `minRepromptGapTokens` | `64000` | Minimum token growth before prompting again in the same session |
+| `defaultModel` | `inherit` | Target model family for newly spawned windows (defaults to current conversation model) |
+| `defaultReasoningEffort` | `inherit` | Target reasoning effort (dynamically adapts to the selected model; defaults to inherit) |
+| `saveWorkspaceCopy` | `true` | Also writes `.context-handoff/HANDOFF.md` inside the active workspace |
+| `autoArchiveOld` | `false` | Automatically archive the old Antigravity conversation after handoff |
+
+---
+
+## Measured Benchmarks
+
+Both the synchronous hook hot path and multi-window discovery are benchmarked against real production data:
+
+| Scenario | Measured Latency | Optimization |
+| --- | --- | --- |
+| **Exact Transcript Tail Parse** (~9 MB JSONL) | **~1.4 ms** (**40×+** faster) | `analyzeTranscript()` reverse chunked tail-read (`128 KB → 512 KB → 2 MB → 8 MB`) + substring pre-filtering |
+| **Codex `state_5.sqlite` Indexed Query** (13.7 MB real DB) | **~2.4 ms** | Ordered scan via `idx_threads_updated_at_ms` — zero temp B-trees, zero locks |
+| **Codex `thread_history_1.sqlite` Aggregation** (467 MB real DB) | **~26.8 ms** | Single-pass indexed aggregation via `idx_thread_items_page(thread_id, rollout_ordinal)` — no full-table scan |
+| **Codex End-to-End 12-Thread Discovery** (13.7 MB + 467 MB DBs) | **~45–53 ms** warm / **~61 ms** cold | Strict `{ readOnly: true }` + `PRAGMA busy_timeout = 150` + deterministic `finally` connection close |
+| **Model & Harness Discovery** | **< 1 ms** (cache hit) | Local model cache (on-demand `↻ Scan` refresh) + 60s in-memory TTL + `windowsHide: true` on Windows |
+
+---
+
+## Project Structure
+
+```text
+context-handoff/
+├── plugin.json                 # Antigravity plugin manifest (v1.2.0)
+├── hooks.json                  # SessionStart + PreInvocation hook definitions
+├── mcp_config.json             # MCP Server launch configuration
+├── assets/logo.svg             # Plugin icon
+├── lib/
+│   ├── harnesses.mjs           # Multi-harness detection & cached probes
+│   ├── models.mjs              # Harness-isolated dynamic model & reasoning discovery
+│   └── store.mjs               # Config, state, Antigravity passive view tracking, Codex read-only SQLite & fast JSONL parser
+├── scripts/
+│   ├── context-monitor.mjs     # Cross-harness context monitor hook
+│   ├── spawn-window.mjs        # Cross-harness fresh window launcher (UTF-16LE safe escaping)
+│   └── test-hook.mjs           # Automated test & benchmark suite (18 assertions)
+├── server/mcp-server.mjs       # MCP Server + MCP App resources & tools
+├── skills/handoff/SKILL.md     # Universal structured handoff & continuation skill
+├── rules/AGENTS.md             # Threshold alert coordination rules
+├── ui/                         # Interactive MCP App card frontend (Vite single-file build)
+├── install.mjs                 # Cross-harness install / status / non-destructive uninstall CLI
+└── .github/workflows/ci.yml    # Ubuntu & Windows (Node 20 & 22) CI matrix
+```
+
+---
+
+## Local Testing & CI
+
+```bash
+npm run build
+npm test
+
+# Optional: simulate Node 18/20 without node:sqlite and without agy CLI
+CONTEXT_HANDOFF_DISABLE_AGY_CLI=1 CONTEXT_HANDOFF_DISABLE_SQLITE=1 npm test
+```
+
+GitHub Actions automatically runs across **Ubuntu** and **Windows** on both **Node 20** (verifying graceful JSONL fallback without `node:sqlite`) and **Node 22** (verifying built-in `node:sqlite` + explicit disabled-SQLite fallback), along with build, installer `--status`, and `--dry-run` install/uninstall checks.
+
+---
+
+## FAQ
+
+<details>
+<summary><strong>1. How does Context Handoff track my active window when multiple tabs or terminals are open?</strong></summary>
+
+- **Antigravity**: Combines the `SessionStart` hook with live `last_user_view_time` reads from `annotations/*.pbtxt` (automatically excluding background subagents). Simply clicking into another existing conversation tab syncs the side pane immediately, while switching to a freshly opened blank tab strictly shows `0 tokens`.
+- **Claude Code & OpenAI Codex**: Checks runtime environment variables (`CLAUDE_SESSION_ID` / `CODEX_THREAD_ID`) first. When unset, sessions matching your current project `cwd` are ranked first while concurrent sessions in other directories remain one click away in the dropdown switcher.
+</details>
+
+<details>
+<summary><strong>2. Will Codex support fail on Node.js 18 or 20 (where built-in <code>node:sqlite</code> is unavailable)?</strong></summary>
+
+No. `node:sqlite` is lazy-loaded with zero native dependencies. On Node 18/20 it silently falls back to scanning `~/.codex/sessions/*.jsonl` and `archived_sessions/*.jsonl` without crashing or requiring compilation. Upgrading to **Node.js 22+** automatically unlocks read-only indexed support for `state_5.sqlite` and `thread_history_1.sqlite`.
+</details>
+
+<details>
+<summary><strong>3. Why didn't a brand-new model appear in the dropdown immediately?</strong></summary>
+
+To keep the side pane opening in milliseconds, discovered models are cached locally. Click the **↻ Scan** button next to the model picker in **⚙️ Settings** to refresh live models on demand — or choose `✎ Enter custom model ID…` for any preview/custom model.
+</details>
+
+<details>
+<summary><strong>4. Where are handoff documents and settings stored, and does uninstall delete them?</strong></summary>
+
+- **Antigravity**: `~/.gemini/antigravity/plugin_data/context-handoff/`
+- **OpenAI Codex**: `~/.codex/plugin-data/context-handoff/`
+- **Claude Code**: `~/.claude/plugin-data/context-handoff/`
+- When `saveWorkspaceCopy` is enabled, a copy is also saved to `<workspace>/.context-handoff/HANDOFF.md`.
+
+`node install.mjs --uninstall` **preserves** your handoff history and configuration by default; pass `--purge-data` explicitly if you want them removed.
+</details>
+
+<details>
+<summary><strong>5. What happens to alerts after a conversation is automatically compacted?</strong></summary>
+
+When the monitor detects that exact token usage dropped below 70% of the previous alert mark after compaction, it automatically resets `lastPromptedAtTokens` so future alerts fire reliably when context grows again.
+</details>
+
+---
+
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for the full release history.
+
+## Contributing & License
+
+Issues and Pull Requests are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) first.
+
+Released under the [MIT License](./LICENSE).

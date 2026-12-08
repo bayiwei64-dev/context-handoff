@@ -1,0 +1,14 @@
+{
+  "name": "context-handoff",
+  "displayName": "Context Handoff",
+  "version": "1.2.0",
+  "description": "Monitor conversation context usage in real time, pop up an interactive handoff button when approaching context degradation, generate a structured handoff document, and automatically launch a fresh conversation window to continue the task.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "查看当前对话的上下文健康度与交接设置",
+    "帮我整理当前进度并无缝交接到新窗口继续任务",
+    "调整上下文预警阈值并查看历史交接记录"
+  ],
+  "homepage": "https://github.com/bayiwei64-dev/context-handoff",
+  "repository": "https://github.com/bayiwei64-dev/context-handoff"
+}

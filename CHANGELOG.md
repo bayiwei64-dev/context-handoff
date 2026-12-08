@@ -1,0 +1,70 @@
+# Changelog
+
+All notable changes to **Context Handoff** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-12-08
+
+### Added
+- **Antigravity Passive Window Switching (`annotations/*.pbtxt`)**:
+  - Reads Antigravity's `annotations/*.pbtxt` `last_user_view_time` timestamps so passively clicking between open conversation tabs immediately updates the focused window in the side pane — even without sending a new prompt.
+  - Added strict empty-window 0-token guarantee so switching to a brand-new conversation with no transcript yet always shows `0 tokens` instead of leaking an older window's metrics.
+- **OpenAI Codex Read-Only SQLite Support (`state_5.sqlite` & `thread_history_1.sqlite`)**:
+  - Added a zero-dependency, lazy-loaded `node:sqlite` reader strictly in `{ readOnly: true }` mode with `PRAGMA busy_timeout = 150` and guaranteed `finally` cleanup.
+  - Merges modern Codex SQLite threads (where `.jsonl` rollouts may have been migrated away) with `sessions/*.jsonl` and `archived_sessions/*.jsonl`, filtering out subagent/attached child threads automatically.
+  - Prioritizes exact per-turn `last_token_usage` + `model_context_window` (never misusing cumulative `threads.tokens_used` or `total_token_usage`), and honestly marks post-compaction `thread_items` byte estimates as `tokenSource: 'estimated'`.
+  - Gracefully falls back to `.jsonl` scanning on Node 18/20 without `node:sqlite` (and respects `CONTEXT_HANDOFF_DISABLE_SQLITE=1` for deterministic fallback testing).
+- **Claude Code & Codex `cwd`-Aware Multi-Terminal Matching**:
+  - Checks runtime session env vars (`CODEX_THREAD_ID`, `CLAUDE_SESSION_ID`) first when no explicit conversation is pinned.
+  - Prioritizes sessions matching the active project working directory (`preferredCwd` from MCP `extra._meta`, `CLAUDE_PROJECT_DIR`, or `process.cwd()`, rejecting plugin/home/tmp/root directories and normalizing Windows `\\?\` extended paths) while keeping concurrent sessions from other directories visible in `recentSessions`.
+  - Surfaced accurate `focusSource` values (`pinned`, `host-meta`, `env`, `cwd-match`, `user-view`, `activity`) in both MCP tool payloads and the MCP App conversation switcher UI.
+- **Installer & CI Release Upgrades**:
+  - Updated `install.mjs --status` to report Codex read-only SQLite + JSONL store detection and unified `v1.2.0` banners across `--help`, `--status`, `--dry-run`, and `--uninstall`.
+  - Expanded GitHub Actions CI (Ubuntu & Windows × Node 20 & Node 22) to verify both `node:sqlite` mode and explicit `CONTEXT_HANDOFF_DISABLE_SQLITE=1` JSONL fallback plus dry-run uninstall.
+
+### Performance
+- Indexed Codex SQLite discovery on real 13.7 MB `state_5.sqlite` + 467 MB `thread_history_1.sqlite` completes in **~45–53 ms** warm (~61 ms cold) end-to-end (`state_5` indexed query ~2.4 ms, `thread_history_1` single-pass indexed aggregation ~27 ms) with zero sequential scans and zero database locks.
+
+### Fixed
+- Guarded `ui/main.js` against stale `aux-pane` `callToolResultJson` replays overwriting fresher live `app_get_dashboard` metrics when restoring or switching side-pane views.
+
+## [1.1.0] - 2026-12-08
+
+### Added
+- **Live Window Switching & Conversation Selector**:
+  - Added `SessionStart` hook alongside `PreInvocation` so opening a new conversation window immediately registers a 0-token session.
+  - Added live transcript discovery across Antigravity (`~/.gemini/antigravity*/brain/*`), OpenAI Codex (`~/.codex/sessions/` & `archived_sessions/`), and Claude Code (`~/.claude/projects/`), filtering out background subagent/swarm-worker transcripts by default and extracting clean title snippets.
+  - Added a 1-click **Conversation Switcher** dropdown right in the MCP App card header (with snippet/title, token count, and `最新` / `自动跟随最新` support) plus automatic focus/visibility refresh when switching windows.
+  - Inspected MCP `extra._meta` for any host-injected conversation/session identifiers.
+- **Dynamic Per-Harness Model Picker & Reasoning Effort**:
+  - Strictly scoped model discovery to the active harness (never mixing Codex models into Antigravity or vice versa).
+  - Removed `pro / flash / flash_lite` tier alias clutter from Antigravity's normal dropdown when live `agy models` discovery succeeds (kept strictly as emergency fallback).
+  - Added dynamic **Reasoning Effort** pills (`Low / Medium / High / XHigh / Max / Carbon / Argon / Neon`) adapting to the selected model family, with `inherit` support.
+- **Production Installer CLI (`install.mjs`)**:
+  - Added `--status` to inspect Antigravity, Codex, and Claude Code installation state.
+  - Added `--uninstall` to cleanly remove plugin bundles, MCP registrations, and Claude Code hooks without corrupting other user settings.
+  - Added `--dry-run` and multi-target support (`--target auto|all|antigravity|codex|claude-code`).
+- **Open-Source Infrastructure**:
+  - Added GitHub Actions CI matrix (Ubuntu & Windows × Node 20 & 22).
+  - Added `CONTRIBUTING.md`, `CHANGELOG.md`, `engines` constraints, and explicit `zod` dependency.
+
+### Performance
+- Rewrote `analyzeTranscript()` with reverse chunked tail-reading + substring pre-filtering (~48× faster on ~10 MB transcripts, `< 5 ms` typical).
+- Cached `detectInstalledHarnesses()` and added `windowsHide: true` to child process probes on Windows.
+- Defaulted `list_available_models` `forceRefresh` to `false` to prevent 10s blocking stalls from `agy models` unless explicitly requested.
+- Optimized Vite single-file production build (`es2022`, `esbuild` minification, `cssMinify`, legal comments stripped).
+
+### Fixed
+- Fixed dashboard refreshes corrupting `latestConversationId` in `sessions.json` (read-only refreshes now pass `{ touchLatest: false }`).
+- Fixed default `PLUGIN_DATA` fallback path to match Antigravity's `~/.gemini/antigravity/plugin_data/context-handoff`.
+- Fixed Codex token measurement accidentally falling back to cumulative `total_token_usage` instead of per-turn `last_token_usage`.
+- Fixed Antigravity & Claude Code token parsing accepting 0-token aborted/errored rows, and reset `lastPromptedAtTokens` after context compaction drops.
+- Fixed Windows terminal spawning in `spawn-window.mjs` using PowerShell `-EncodedCommand` (UTF-16LE) so spaces, Chinese characters, quotes, `;`, and `&` never break; fixed macOS AppleScript backslash escaping.
+- Hardened atomic JSON writes on Windows against transient `EPERM` / `EBUSY` rename contention.
+
+## [1.0.0] - 2026-12-01
+
+### Added
+- Initial release of Context Handoff with Antigravity `PreInvocation` hook, MCP App interactive card, structured `handoff` skill, and initial multi-harness installer.

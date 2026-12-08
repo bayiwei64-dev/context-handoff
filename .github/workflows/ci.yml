@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build single-file MCP App UI
+        run: npm run build
+
+      - name: Run automated test & benchmark suite
+        env:
+          CONTEXT_HANDOFF_DISABLE_AGY_CLI: "1"
+        run: npm test
+
+      - name: Verify graceful JSONL fallback (node:sqlite disabled)
+        if: matrix.node == 22
+        env:
+          CONTEXT_HANDOFF_DISABLE_AGY_CLI: "1"
+          CONTEXT_HANDOFF_DISABLE_SQLITE: "1"
+        run: npm test
+
+      - name: Verify installer status, dry-run install and dry-run uninstall
+        run: |
+          node install.mjs --status
+          node install.mjs --target all --dry-run
+          node install.mjs --uninstall --target all --dry-run

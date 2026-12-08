@@ -1,0 +1,10 @@
+node_modules/
+ui/dist/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+.context-handoff/
