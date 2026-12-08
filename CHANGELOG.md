@@ -5,6 +5,17 @@ All notable changes to **Context Handoff** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **One-Line `npx` GitHub Installer**:
+  - Added `#!/usr/bin/env node` shebang to `install.mjs`, `"bin": { "context-handoff": "./install.mjs" }`, explicit `"files"` manifest (ensuring built `ui/dist/` is included in `npx` git tarballs), and a safe `prepare` script so users can install, inspect status, or uninstall directly via `npx --yes github:bayiwei64-dev/context-handoff`.
+  - Added `--ignore-scripts` to runtime bundle `npm install --omit=dev` inside `install.mjs` so installed plugin directories never attempt to invoke `vite` without devDependencies.
+  - Added a tailored **Next steps (30-second quick start)** summary at the end of installation for each installed harness (Antigravity, Claude Code, OpenAI Codex).
+- **Beginner-Friendly Bilingual Onboarding (`README.md` & `README.zh-CN.md`)**:
+  - Reorganized Quick Start into 3 progressive paths: Ask Your AI (1-sentence zero-terminal install), One-Line `npx` Terminal Install, and Manual / Developer Install.
+  - Added a **30-Second First Use** / **装完怎么用（30 秒上手）** guide right below Quick Start.
+
 ## [1.2.0] - 2026-12-08
 
 ### Added

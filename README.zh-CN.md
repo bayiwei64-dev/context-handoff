@@ -64,17 +64,45 @@
 
 环境要求：**Node.js >= 18.0.0**（推荐 **Node.js 22+** 以启用内置零依赖 `node:sqlite` 只读支持现代 Codex 数据库；Node 18/20 自动无损降级到 JSONL 扫描）。
 
+### 方式一 — 直接让 AI 帮你装（零终端命令，最适合新手）
+
+直接复制下面这一句话，发送给 **Antigravity（反重力）**、**Claude Code** 或 **OpenAI Codex**：
+
+```text
+帮我安装这个插件：https://github.com/bayiwei64-dev/context-handoff
+```
+
+AI 会自动为你拉取、构建并安装到当前环境，无需自己折腾命令行。
+
+### 方式二 — 一行终端命令安装（无需 `git clone`）
+
+```bash
+# 自动检测本机已安装的 Harness（Antigravity / Claude Code / Codex）并一键安装
+npx --yes github:bayiwei64-dev/context-handoff
+
+# 随时查看安装、Hook、MCP 与 Codex SQLite 状态
+npx --yes github:bayiwei64-dev/context-handoff --status
+
+# 无损卸载（保留历史交接文档、配置以及 Claude settings.json 中的其他 Hook）
+npx --yes github:bayiwei64-dev/context-handoff --uninstall
+```
+
+> **提示**：可附加 `--target antigravity`、`--target codex,claude-code` 或 `--target all` 指定安装目标；附加 `--dry-run` 可安全预览变更；卸载时加上 `--purge-data` 可同时清理本地历史交接记录与配置。
+
+### 方式三 — 手动克隆 / 开发者安装
+
 ```bash
 git clone https://github.com/bayiwei64-dev/context-handoff.git
 cd context-handoff
 npm install
 npm run build
 
-# 自动检测本机已安装的 Harness（Antigravity / Codex / Claude Code）并安装
+# 自动检测本机已安装的 Harness 并安装
 node install.mjs --target auto
 ```
 
-### 安装、状态查询与卸载命令
+<details>
+<summary><strong>更多本地 CLI 命令（状态检查、干跑预览、指定目标、卸载）</strong></summary>
 
 ```bash
 # 查看 Antigravity / Codex / Claude Code 的安装、Hook、MCP 与 Codex SQLite 状态
@@ -93,6 +121,25 @@ node install.mjs --uninstall --target auto
 # 如需同时清除本地历史交接记录与配置
 node install.mjs --uninstall --target all --purge-data
 ```
+
+</details>
+
+---
+
+## 装完怎么用（30 秒上手）
+
+安装完成后，按你使用的工具即可立即开始：
+
+- **Antigravity（反重力）**：
+  1. 重新打开或切换任意对话窗口（插件会自动被发现，无需额外配置）。
+  2. 点击侧边栏 **`+`** 按钮 → 选择 **Context Handoff**，即可随时查看实时 Token 占用、切换跟踪窗口，或在 **⚙️ 阈值设置** 中调整预警阈值、目标模型与推理强度。
+  3. 平时正常对话即可 —— 一旦上下文超过 `256k` tokens（可自定义），系统会自动弹出交互卡片，点击 **🚀 是，生成交接文档并开启新窗口**（或选择 **稍后提醒** / **静音**）。
+- **Claude Code**：
+  1. 平时正常对话即可 —— `UserPromptSubmit` Hook 会在上下文超过 `256k` tokens 时自动给出预警提示。
+  2. 想随时主动交接？直接输入 **`/handoff`**，即可生成高信噪比交接文档并新开干净的 Claude Code 终端继续。
+- **OpenAI Codex**：
+  1. 打开或继续任意 Codex 对话 —— MCP 服务与 `context-handoff` 技能已自动就绪。
+  2. 直接在对话中对 Codex 说（例如：*「帮我查一下当前上下文用量」* 或 *「把当前任务交接到新窗口」*），即可查看实时 Token 并一键开启新窗口接力。
 
 ---
 

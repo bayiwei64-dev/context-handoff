@@ -64,20 +64,48 @@ When an AI coding session stretches across dozens of turns and grows past **256k
 
 **Requirements**: **Node.js >= 18.0.0** (**Node.js 22+** recommended to enable built-in zero-dependency `node:sqlite` read-only queries for modern Codex databases; Node 18/20 automatically falls back to JSONL scanning).
 
+### Option 1 — Ask Your AI (Zero Terminal, Best for Beginners)
+
+Just copy and paste this single sentence into **Antigravity**, **Claude Code**, or **OpenAI Codex**:
+
+```text
+Install the context-handoff plugin for me from https://github.com/bayiwei64-dev/context-handoff
+```
+
+Your AI assistant will automatically download, build, and install the plugin for your active tool.
+
+### Option 2 — One-Line Terminal Install (No Git Clone Needed)
+
+```bash
+# Auto-detect installed harnesses (Antigravity / Claude Code / Codex) and install
+npx --yes github:bayiwei64-dev/context-handoff
+
+# Check installation, hook, MCP, and Codex SQLite status anytime
+npx --yes github:bayiwei64-dev/context-handoff --status
+
+# Non-destructive uninstall (preserves your handoff history, config, and unrelated Claude hooks)
+npx --yes github:bayiwei64-dev/context-handoff --uninstall
+```
+
+> **Tip**: Pass `--target antigravity`, `--target codex,claude-code`, or `--target all` to install for specific tools, `--dry-run` to preview changes safely, or `--uninstall --purge-data` for a full cleanup including saved handoff history.
+
+### Option 3 — Manual / Developer Install
+
 ```bash
 git clone https://github.com/bayiwei64-dev/context-handoff.git
 cd context-handoff
 npm install
 npm run build
 
-# Auto-detect installed harnesses (Antigravity / Codex / Claude Code) and install
+# Auto-detect installed harnesses and install
 node install.mjs --target auto
 ```
 
-### Install, Status & Uninstall Commands
+<details>
+<summary><strong>More local CLI commands (status, dry-run, targeted install, uninstall)</strong></summary>
 
 ```bash
-# Inspect installation, hooks, MCP, and Codex SQLite status across all 3 harnesses
+# Inspect installation status across all 3 harnesses
 node install.mjs --status
 # or: npm run status
 
@@ -86,13 +114,32 @@ node install.mjs --target antigravity
 node install.mjs --target codex,claude-code --dry-run
 node install.mjs --target all
 
-# Non-destructive uninstall (preserves handoff history, config, and unrelated Claude hooks)
+# Non-destructive uninstall
 node install.mjs --uninstall --target auto
 # or: npm run uninstall:local
 
 # Full cleanup including local handoff documents and config
 node install.mjs --uninstall --target all --purge-data
 ```
+
+</details>
+
+---
+
+## 30-Second First Use
+
+Once installed, here is exactly what happens next in each tool:
+
+- **Antigravity**:
+  1. Reload or open any conversation (the plugin is auto-discovered).
+  2. Click the **`+`** button in the side pane and choose **Context Handoff** to inspect live tokens, switch tracked windows, or customize threshold / target model / reasoning effort in **⚙️ Settings**.
+  3. Keep coding normally — when context crosses `256k` tokens (default), an interactive handoff card pops up automatically with **🚀 Save Handoff & Open Fresh Window**, **Snooze**, and **Mute**.
+- **Claude Code**:
+  1. Keep coding normally — the `UserPromptSubmit` hook automatically alerts you when context crosses `256k` tokens.
+  2. Want to hand off manually at any time? Just type **`/handoff`** to distill a structured brief and launch a clean Claude Code terminal.
+- **OpenAI Codex**:
+  1. Start or continue any Codex session — the MCP server and `context-handoff` skill are already active.
+  2. Ask Codex directly in chat (for example: *"Check my current context usage"* or *"Handoff this session to a fresh window"*) to inspect live tokens or launch a fresh Codex window.
 
 ---
 

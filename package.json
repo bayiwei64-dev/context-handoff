@@ -3,10 +3,31 @@
   "version": "1.2.0",
   "description": "Monitor AI conversation context length, prompt with an interactive handoff card when crossing a threshold, generate a structured handoff document, and seamlessly spawn a fresh conversation window to continue the task.",
   "type": "module",
+  "bin": {
+    "context-handoff": "./install.mjs"
+  },
+  "files": [
+    "install.mjs",
+    "plugin.json",
+    "hooks.json",
+    "mcp_config.json",
+    "assets/",
+    "lib/",
+    "rules/",
+    "scripts/",
+    "server/",
+    "skills/",
+    "ui/dist/",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('ui/dist/index.html')){let v=false;try{require.resolve('vite/package.json');v=true}catch{}if(v)cp.execSync('npm run build:ui',{stdio:'inherit'})}\"",
     "build:ui": "vite build",
     "build": "npm run build:ui",
     "test": "node scripts/test-hook.mjs",

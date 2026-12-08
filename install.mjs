@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -151,6 +152,7 @@ function copyRuntimeBundle(targetDir, { dryRun }) {
     'package.json',
     'package-lock.json',
     'README.md',
+    'README.zh-CN.md',
     'CHANGELOG.md',
     'LICENSE',
   ];
@@ -184,7 +186,10 @@ function copyRuntimeBundle(targetDir, { dryRun }) {
     }
   }
 
-  const npmInstall = runNpm(['install', '--omit=dev', '--no-audit', '--no-fund'], targetDir);
+  const npmInstall = runNpm(
+    ['install', '--omit=dev', '--no-audit', '--no-fund', '--ignore-scripts'],
+    targetDir,
+  );
   if (npmInstall.status !== 0) {
     throw new Error(`Failed to install runtime dependencies in ${targetDir}`);
   }
@@ -654,6 +659,7 @@ function printHelp() {
   console.log(`Context Handoff Installer / Uninstaller (v${repoVersion})
 
 Usage:
+  npx --yes github:bayiwei64-dev/context-handoff [options]
   node install.mjs [options]
 
 Options:
@@ -665,6 +671,36 @@ Options:
   --dry-run         Preview actions without modifying any files or running mutating CLIs
   -h, --help        Show this help message
 `);
+}
+
+function printNextSteps(installedTargets) {
+  const uniqueTargets = [...new Set(installedTargets)];
+  console.log('\n================================================================');
+  console.log('Installation complete! Next steps (30-second quick start):');
+  console.log('================================================================');
+
+  if (uniqueTargets.includes('antigravity')) {
+    console.log('\n[Antigravity]');
+    console.log('  1. Open or reload any conversation in Antigravity (auto-discovered plugin).');
+    console.log('  2. Click "+" in the side pane -> select "Context Handoff" to view live tokens & settings.');
+    console.log('  3. Keep coding — an interactive handoff card pops up automatically at 256k tokens (configurable).');
+  }
+
+  if (uniqueTargets.includes('claude-code')) {
+    console.log('\n[Claude Code]');
+    console.log('  1. Start or continue a Claude Code session (UserPromptSubmit hook & MCP server are active).');
+    console.log('  2. Alerts fire automatically at 256k tokens — or type /handoff anytime to hand off manually.');
+  }
+
+  if (uniqueTargets.includes('codex')) {
+    console.log('\n[OpenAI Codex]');
+    console.log('  1. Start or continue a Codex session (MCP server & context-handoff skill are active).');
+    console.log('  2. Ask Codex to "check context usage" or "handoff this session" anytime.');
+  }
+
+  console.log('\nUseful commands:');
+  console.log('  Check status : npx --yes github:bayiwei64-dev/context-handoff --status');
+  console.log('  Uninstall    : npx --yes github:bayiwei64-dev/context-handoff --uninstall');
 }
 
 function main() {
@@ -711,14 +747,27 @@ function main() {
     installed.length ? installed.map((h) => h.id).join(', ') : '(none detected, defaulting to antigravity)',
   );
 
+  const installedTargets = [];
   for (const t of targets) {
-    if (t === 'antigravity') installAntigravity(args);
-    else if (t === 'codex') installCodex(args);
-    else if (t === 'claude-code') installClaudeCode(args);
-    else console.warn(`Unknown harness target skipped: ${t}`);
+    if (t === 'antigravity') {
+      installAntigravity(args);
+      installedTargets.push(t);
+    } else if (t === 'codex') {
+      installCodex(args);
+      installedTargets.push(t);
+    } else if (t === 'claude-code') {
+      installClaudeCode(args);
+      installedTargets.push(t);
+    } else {
+      console.warn(`Unknown harness target skipped: ${t}`);
+    }
   }
 
-  console.log(args.dryRun ? '\nDry-run installation complete.' : '\nInstallation finished.');
+  if (args.dryRun) {
+    console.log('\nDry-run installation complete.');
+  } else {
+    printNextSteps(installedTargets);
+  }
 }
 
 main();
