@@ -7,7 +7,7 @@
 **跨 Harness AI 上下文监测、预警与一键无损交接插件** — 解决长对话导致的 **Context Rot（上下文退化）**，原生支持 **Antigravity（反重力）**、**OpenAI Codex** 与 **Claude Code**。
 
 [![CI](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-v1.2.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.2.0)
+[![Version](https://img.shields.io/badge/version-v1.3.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.3.0)
 [![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](#快速安装)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -22,7 +22,7 @@
 **Context Handoff** 在不打断你工作流的前提下：
 
 1. **实时精确监测**当前窗口的真实 Token 占用（~9 MB JSONL 反向尾部读取 **~1.4 ms**；467 MB Codex SQLite 索引只读查询热态 **~45–53 ms**）。
-2. **到达阈值时优雅提醒**（默认 `256k`，Antigravity 内联弹出交互卡片 / Claude Code 输出确认提示），绝不擅自打断或自动开窗。
+2. **到达阈值或突发静默压缩时优雅提醒**（默认 `256k`，Antigravity 内联弹出交互卡片 / Claude Code 输出确认提示；内置**静默压缩雷达**在后台突然压缩上下文时即时预警并推荐抢跑阈值），绝不擅自打断或自动开窗。
 3. **一键沉淀高信噪比结构化交接文档**，仅保留核心目标、已完成进度、关键文件改动、避坑结论与明确下一步。
 4. **自动拉起全新干净窗口**无缝接力，并按你的偏好精确传递目标**模型**与**推理强度（Reasoning Effort）**。
 
@@ -44,6 +44,11 @@
 
 ## 核心亮点
 
+- **静默压缩雷达与一键自适应抢跑阈值（`v1.3.0`）**：
+  - **捕捉看不见的后台静默压缩**：同时结合高水位骤降监测（`>= 60k` 上下文突降 `>= 25%` 且降幅 `>= 30k`）与结构化压缩标记识别（`compact_boundary`、`isCompactSummary`、`contextCompaction`、`CORTEX_STEP_TYPE_CHECKPOINT`），一旦宿主在后台静默压缩上下文立即预警。
+  - **零误报 `/rewind` 与手动 `/compact` 防护**：追踪单调递增的会话进度水位（`latestStepIndex` / 步数 / 字节数），用户使用 `/rewind` 回退对话绝不误报；手动输入 `/compact` 也会自动放行，同一进度不重复刷屏。
+  - **救回引导 + 一键下调抢跑阈值**：高对比预警横幅清晰展示压缩幅度（`from → to`，`-pct%`），提示可先输 `/rewind` 回退再用「一键交接开新窗」保住完整约束，并提供 **「⚡ 阈值下调至 `<建议值>`（抢跑本次压缩线）」** 按钮（按压缩前 Token 的 80% 向下取整至 8k，保底 64k），让下次对话抢在静默压缩前交接。
+  - > **实用建议（Antigravity）**：Antigravity 后台往往会在 **~150k–256k tokens** 区间触发自动静默压缩。如果想彻底抢跑后台压缩、避免关键约束被偷偷摘除，推荐在 **⚙️ 阈值设置** 中将预警阈值设为 **`128k`** —— 或在首次触发静默压缩雷达时直接点一下 **一键自适应下调按钮**！
 - **零延迟被动切窗与多终端精准识别（`v1.2.0`）**：
   - **Antigravity**：直接读取 `annotations/*.pbtxt` 的 `last_user_view_time`，即使只是点击切到另一个已有窗口（尚未发新消息），侧边栏也会自动同步到当前查看的窗口；内置缓存回放防护，避免宿主回放旧的 `aux-pane` 结果覆盖实时数据；切到刚新建的空白窗口时严格展示 `0 tokens`。
   - **OpenAI Codex**：原生零依赖只读支持现代 Codex SQLite 存储（`state_5.sqlite` + `thread_history_1.sqlite`），并与 `sessions/*.jsonl` / `archived_sessions/*.jsonl` 融合去重；在 Node 18/20 无 `node:sqlite` 时自动优雅降级到 JSONL 扫描。
@@ -182,7 +187,8 @@ node install.mjs --uninstall --target all --purge-data
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `enabled` | `true` | 是否启用自动上下文阈值监测 |
-| `thresholdTokens` | `256000` | 触发预警的 Token 阈值（`128k / 256k / 512k / 768k / 1M` 或自定义） |
+| `alertOnSilentCompaction` | `true` | 是否启用**静默压缩雷达提醒**（后台骤降预警、`/rewind` 救回提示与一键抢跑阈值） |
+| `thresholdTokens` | `256000` | 触发预警的 Token 阈值（`128k / 256k / 512k / 768k / 1M` 或自定义；设为 `128k` 可提前抢跑 Antigravity 约 150k–256k 的后台静默压缩） |
 | `contextWindowTokens` | `1000000` | 参考上下文上限（`200k / 512k / 1M / 2M` 或自定义，最高 `4M`） |
 | `snoozeStepTokens` | `128000` | 点击「稍后提醒」后顺延的 Token 数 |
 | `minRepromptGapTokens` | `64000` | 同一会话再次提醒的最小 Token 增长间隔 |
@@ -211,7 +217,7 @@ Context Handoff 的监测热路径与多窗口发现均经过专门优化：
 
 ```text
 context-handoff/
-├── plugin.json                 # Antigravity 插件清单 (v1.2.0)
+├── plugin.json                 # Antigravity 插件清单 (v1.3.0)
 ├── hooks.json                  # SessionStart + PreInvocation Hook 配置
 ├── mcp_config.json             # MCP Server 启动配置
 ├── assets/logo.svg             # 插件图标
@@ -281,9 +287,11 @@ GitHub Actions 会在 **Ubuntu** 与 **Windows** 上对 **Node 20**（验证无 
 </details>
 
 <details>
-<summary><strong>5. 对话经过自动压缩（Compaction）后，阈值提醒会失效吗？</strong></summary>
+<summary><strong>5. 对话被后台静默压缩（Silent Compaction）后，插件会怎么处理？</strong></summary>
 
-不会。当监测脚本检测到当前窗口的精确 Token 数相对上次提醒点出现明显回落（低于上次提醒值的 70%）时，会自动重置 `lastPromptedAtTokens`，确保后续再次逼近阈值时正常预警。
+插件会自动完成两件事：
+1. **静默压缩雷达**（`alertOnSilentCompaction: true`）会立刻捕获异常骤降（自动过滤 `/rewind` 回退与手动 `/compact`），弹出醒目横幅展示 `from → to（-pct%）` 与 `/rewind` 救回建议，并给出 **一键下调预警阈值** 按钮（例如 `172k → 136k` 或手动设为 `128k`），帮助你在后续对话中抢在静默压缩之前主动无损交接。
+2. 监测脚本会自动重置 `lastPromptedAtTokens`，确保后续上下文再次增长逼近阈值时正常触发预警。
 </details>
 
 ---

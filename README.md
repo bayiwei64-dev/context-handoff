@@ -7,7 +7,7 @@
 **Cross-harness AI context rot monitor, threshold alert, and one-click lossless handoff plugin** — built natively for **Antigravity**, **OpenAI Codex**, and **Claude Code**.
 
 [![CI](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-v1.2.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.2.0)
+[![Version](https://img.shields.io/badge/version-v1.3.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.3.0)
 [![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](#quick-start)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -22,7 +22,7 @@ When an AI coding session stretches across dozens of turns and grows past **256k
 **Context Handoff** keeps your workflow uninterrupted and sharp:
 
 1. **Real-Time Exact Token Monitoring** — tracks true per-turn context usage in milliseconds (`~1.4 ms` reverse tail-read on ~9 MB JSONL logs; `~45–53 ms` warm indexed read-only query on a 467 MB Codex SQLite history database).
-2. **Non-Intrusive Threshold Alerts** — when usage crosses your threshold (default `256k`), pops up an interactive MCP App handoff card in Antigravity (or a clear confirmation prompt in Claude Code) — never hijacking or spawning windows without your explicit consent.
+2. **Non-Intrusive Threshold & Silent Compaction Alerts** — pops up an interactive MCP App handoff card in Antigravity (or a clear confirmation prompt in Claude Code) when crossing your threshold (default `256k`) **or when Silent Compaction Radar detects a sudden background compaction drop** — never hijacking or spawning windows without your explicit consent.
 3. **High-Signal Structured Handoff Document** — distills the session into a crisp, zero-noise handoff brief covering goals, completed milestones, key file changes, hard-won pitfalls, and exact next steps.
 4. **One-Click Fresh Window Continuation** — automatically launches a clean new conversation window carrying your chosen **Model** and **Reasoning Effort** to pick up seamlessly where you left off.
 
@@ -44,6 +44,11 @@ When an AI coding session stretches across dozens of turns and grows past **256k
 
 ## Key Highlights
 
+- **Silent Compaction Radar & 1-Click Adaptive Pre-Emptive Threshold (`v1.3.0`)**:
+  - **Catches Invisible Backend Compaction**: Monitors exact token high-water marks (sudden drops from `>= 60k` by `>= 25%` and `>= 30k` tokens) plus structural compaction markers (`compact_boundary`, `isCompactSummary`, `contextCompaction`, `CORTEX_STEP_TYPE_CHECKPOINT`) to alert you immediately when the host silently compresses history behind the scenes.
+  - **Zero-False-Positive `/rewind` & `/compact` Guards**: Tracks monotonic transcript progress (`latestStepIndex` / steps / bytes) so rolling back with `/rewind` never triggers a false alarm, and ignores manual `/compact` commands.
+  - **Rescue & Pre-Empt in One Click**: Shows the exact drop (`from → to`, `-pct%`), reminds you that `/rewind` + **One-Click Handoff** can rescue lost constraints, and offers a **1-click adaptive threshold button** (`⚡ Lower threshold to <80% ceiling>`) so your next session prompts *before* backend compaction hits again.
+  - > **Pro Tip (Antigravity)**: Antigravity's backend may trigger automatic compaction around **~150k–256k tokens** depending on the model and session. To beat silent compaction proactively, set your threshold to **`128k`** in **⚙️ Settings** — or simply click the **1-click adaptive pre-emptive button** the first time the Silent Compaction Radar fires!
 - **Zero-Latency Passive Window Switching & Multi-Terminal Awareness (`v1.2.0`)**:
   - **Antigravity**: Reads `last_user_view_time` from `annotations/*.pbtxt` so simply clicking another open tab syncs the side pane immediately — even before you send a message. Includes a replay guard preventing stale `aux-pane` cached results from overwriting fresh live data, and strictly reports `0 tokens` for newly opened blank conversations.
   - **OpenAI Codex**: Native zero-dependency read-only support for modern Codex SQLite storage (`state_5.sqlite` + `thread_history_1.sqlite`), seamlessly merged and deduplicated with `sessions/*.jsonl` and `archived_sessions/*.jsonl`. Gracefully falls back to JSONL scanning on Node 18/20 without native addons.
@@ -182,7 +187,8 @@ Changes made in the Antigravity card's **⚙️ Settings** drawer take effect im
 | Option | Default | Description |
 | --- | --- | --- |
 | `enabled` | `true` | Enable or pause automatic threshold monitoring |
-| `thresholdTokens` | `256000` | Alert threshold in tokens (`128k / 256k / 512k / 768k / 1M` or custom) |
+| `alertOnSilentCompaction` | `true` | Enable **Silent Compaction Radar** alerts with `/rewind` rescue tips and 1-click adaptive pre-emptive threshold |
+| `thresholdTokens` | `256000` | Alert threshold in tokens (`128k / 256k / 512k / 768k / 1M` or custom; set `128k` to pre-empt Antigravity's ~150k–256k backend compaction) |
 | `contextWindowTokens` | `1000000` | Reference context window size (`200k / 512k / 1M / 2M` or custom up to `4M`) |
 | `snoozeStepTokens` | `128000` | Token increment added when clicking **Snooze** |
 | `minRepromptGapTokens` | `64000` | Minimum token growth before prompting again in the same session |
@@ -211,7 +217,7 @@ Both the synchronous hook hot path and multi-window discovery are benchmarked ag
 
 ```text
 context-handoff/
-├── plugin.json                 # Antigravity plugin manifest (v1.2.0)
+├── plugin.json                 # Antigravity plugin manifest (v1.3.0)
 ├── hooks.json                  # SessionStart + PreInvocation hook definitions
 ├── mcp_config.json             # MCP Server launch configuration
 ├── assets/logo.svg             # Plugin icon
@@ -280,9 +286,11 @@ To keep the side pane opening in milliseconds, discovered models are cached loca
 </details>
 
 <details>
-<summary><strong>5. What happens to alerts after a conversation is automatically compacted?</strong></summary>
+<summary><strong>5. What happens when a conversation is silently compacted in the background?</strong></summary>
 
-When the monitor detects that exact token usage dropped below 70% of the previous alert mark after compaction, it automatically resets `lastPromptedAtTokens` so future alerts fire reliably when context grows again.
+Two things happen automatically:
+1. **Silent Compaction Radar** (`alertOnSilentCompaction: true`) detects the unexpected drop (while ignoring `/rewind` rollbacks and manual `/compact`), pops up an alert showing `from → to (-pct%)` with `/rewind` rescue guidance, and offers a **1-click adaptive button** to lower your threshold below the observed compaction ceiling (e.g., `172k → 136k` or `128k`) so future sessions hand off *before* silent compaction occurs.
+2. The monitor automatically resets `lastPromptedAtTokens` so future threshold alerts continue to fire reliably as context grows again.
 </details>
 
 ---

@@ -2,7 +2,9 @@ import { detectActiveHarness } from '../lib/harnesses.mjs';
 import {
   analyzeTranscript,
   cleanWindowsExtendedPath,
+  detectSilentCompaction,
   formatTokens,
+  getTranscriptProgressMetric,
   inspectTranscriptHead,
   readConfig,
   readState,
@@ -38,6 +40,26 @@ function readStdin() {
     process.stdin.on('end', () => resolve(data));
     process.stdin.on('error', () => resolve(data));
   });
+}
+
+function buildSilentCompactionAlertMessage({ harness, conversationId, compaction }) {
+  const fromLabel = `${formatTokens(compaction.fromTokens)}（${compaction.fromTokens.toLocaleString()} tokens）`;
+  const toLabel = `${formatTokens(compaction.toTokens)}（${compaction.toTokens.toLocaleString()} tokens）`;
+  const suggestedLabel = `${formatTokens(compaction.suggestedThreshold)}（${compaction.suggestedThreshold.toLocaleString()} tokens）`;
+  const dropSummary =
+    compaction.dropTokens > 0
+      ? `上下文从 ${fromLabel} 骤降至 ${toLabel}，降幅 ${compaction.dropPercent}%`
+      : `检测到压缩边界标记，当前上下文为 ${toLabel}`;
+
+  if (harness === 'antigravity') {
+    return `[Context Handoff Monitor] ⚠️ 检测到后台可能刚刚发生了静默压缩（${dropSummary}）。请在本轮合适时机立即调用 context-handoff 插件提供的 MCP 工具 \`show_handoff_prompt\`（参数传入 \`conversationId: "${conversationId}"\`，\`triggerReason: "silent_compaction_detected"\`），向用户展示静默压缩预警、\`/rewind\` 救回建议与一键下调预警阈值（建议 ${suggestedLabel}）按钮。不要在用户确认前擅自开启新窗口。`;
+  }
+
+  return [
+    `[Context Handoff Monitor] ⚠️ 检测到后台可能刚刚发生了静默压缩（${dropSummary}，triggerReason: "silent_compaction_detected"）。`,
+    `请在本轮回复中明确提醒用户：上下文可能已被后台静默压缩；如果担心丢失早期约定或关键细节，建议先输入 \`/rewind\` 回退到压缩前，再执行交接流程（调用 \`save_handoff_doc\` 保存结构化交接文档并运行 \`spawn-window.mjs --harness ${harness}\` 开启新窗口）。`,
+    `同时建议将上下文预警阈值下调至 ${suggestedLabel}，以便下次在后台压缩前提前抢跑交接。不要在用户确认前擅自开启新窗口。`,
+  ].join('\n');
 }
 
 function buildAlertMessage({ harness, conversationId, currentTokens, effectiveThreshold, pct }) {
@@ -149,8 +171,11 @@ async function main() {
             model: '',
             contextWindow: null,
             totalSteps: 0,
+            latestStepIndex: 0,
             userTurns: 0,
             modelTurns: 0,
+            compactionMarkerCount: 0,
+            lastUserInput: '',
             transcriptBytes: 0,
             mtimeMs: 0,
           };
@@ -208,13 +233,87 @@ async function main() {
     }
 
     const state = readState(dataDir);
-    const convState = state.conversations[conversationId] || {
+    const convState = {
       muted: false,
       snoozedUntilTokens: 0,
       lastPromptedAtTokens: 0,
+      lastSeenTokens: 0,
+      lastSeenProgress: 0,
+      lastSeenSteps: 0,
+      lastSeenBytes: 0,
+      lastCompactionMarkerCount: 0,
+      lastCompactionAlertAtProgress: 0,
+      lastSilentCompaction: null,
+      ...(state.conversations[conversationId] || {}),
     };
 
+    const payloadUserInput =
+      payload.lastUserInput ??
+      payload.last_user_input ??
+      payload.prompt ??
+      payload.userPrompt ??
+      payload.user_prompt ??
+      payload.userInput ??
+      payload.user_input;
+    const lastUserInput = String(
+      payloadUserInput !== undefined && payloadUserInput !== null
+        ? payloadUserInput
+        : metrics.lastUserInput || '',
+    ).trim();
+
+    const currentProgress = getTranscriptProgressMetric(metrics);
+    const trackingPatch = {};
+    if (metrics.currentTokens > 0 && metrics.tokenSource === 'exact') {
+      trackingPatch.lastSeenTokens = metrics.currentTokens;
+      trackingPatch.lastSeenProgress = currentProgress;
+      trackingPatch.lastSeenSteps = Number(metrics.totalSteps || 0);
+      trackingPatch.lastSeenBytes = Number(metrics.transcriptBytes || 0);
+      trackingPatch.lastCompactionMarkerCount = Number(metrics.compactionMarkerCount || 0);
+    } else if (
+      Number(metrics.compactionMarkerCount || 0) > Number(convState.lastCompactionMarkerCount || 0)
+    ) {
+      trackingPatch.lastCompactionMarkerCount = Number(metrics.compactionMarkerCount || 0);
+      if (currentProgress > 0) trackingPatch.lastSeenProgress = currentProgress;
+    }
+
+    // Run Silent Compaction Radar BEFORE the normal threshold check
+    const compactionEvent = detectSilentCompaction({
+      prevState: convState,
+      metrics,
+      lastUserInput,
+      explicitCompactionCount: metrics.compactionMarkerCount,
+    });
+
+    if (compactionEvent && config.alertOnSilentCompaction !== false && !convState.muted) {
+      const persistedCompaction = {
+        ...compactionEvent,
+        dismissed: false,
+      };
+      updateConversationState(dataDir, conversationId, {
+        ...trackingPatch,
+        lastCompactionMarkerCount: Math.max(
+          Number(trackingPatch.lastCompactionMarkerCount || 0),
+          Number(metrics.compactionMarkerCount || 0),
+        ),
+        lastCompactionAlertAtProgress: compactionEvent.progressMetric || currentProgress,
+        lastSilentCompaction: persistedCompaction,
+        lastPromptedAtTokens: 0,
+      });
+
+      const systemPrompt = buildSilentCompactionAlertMessage({
+        harness,
+        conversationId,
+        compaction: persistedCompaction,
+      });
+
+      process.stdout.write(JSON.stringify(formatHookOutput(harness, hookEventName, systemPrompt)));
+      return;
+    }
+
     if (convState.muted) {
+      if (Object.keys(trackingPatch).length > 0) {
+        updateConversationState(dataDir, conversationId, trackingPatch);
+      }
       process.stdout.write('{}');
       return;
     }
@@ -225,13 +324,12 @@ async function main() {
     );
 
     let lastPrompted = Number(convState.lastPromptedAtTokens || 0);
+    const pendingStatePatch = { ...trackingPatch };
 
     // Post-compaction reset: if context shrank dramatically (< 70% of lastPromptedAtTokens),
     // clear lastPromptedAtTokens so future alerts aren't permanently suppressed after compaction.
     if (lastPrompted > 0 && metrics.currentTokens > 0 && metrics.currentTokens < lastPrompted * 0.7) {
-      updateConversationState(dataDir, conversationId, {
-        lastPromptedAtTokens: 0,
-      });
+      pendingStatePatch.lastPromptedAtTokens = 0;
       lastPrompted = 0;
     }
 
@@ -241,13 +339,15 @@ async function main() {
       metrics.currentTokens - lastPrompted >= config.minRepromptGapTokens;
 
     if (!crossedThreshold || !passedRepromptGap) {
+      if (Object.keys(pendingStatePatch).length > 0) {
+        updateConversationState(dataDir, conversationId, pendingStatePatch);
+      }
       process.stdout.write('{}');
       return;
     }
 
-    updateConversationState(dataDir, conversationId, {
-      lastPromptedAtTokens: metrics.currentTokens,
-    });
+    pendingStatePatch.lastPromptedAtTokens = metrics.currentTokens;
+    updateConversationState(dataDir, conversationId, pendingStatePatch);
 
     const contextWindow = Number(metrics.contextWindow || config.contextWindowTokens || 1000000);
     const pct = Math.min(

@@ -5,9 +5,14 @@ All notable changes to **Context Handoff** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-10
 
 ### Added
+- **Silent Compaction Radar (静默压缩雷达)**:
+  - Automatically detects unexpected background context compaction across harnesses using both structural compaction markers (`compact_boundary`, `isCompactSummary`, `contextCompaction`, `CORTEX_STEP_TYPE_CHECKPOINT`, compaction `CHECKPOINT`) and exact high-water mark sudden-drop tracking (`>= 60k` tokens dropping by `>= 25%` and `>= 30k` tokens) while keeping 5 MB `analyzeTranscript(fast)` scans under ~2 ms.
+  - **Zero-False-Positive `/rewind` & Manual `/compact` Guards**: tracks monotonic transcript progress (`latestStepIndex || totalSteps || transcriptBytes`) so `/rewind` rollbacks never trigger false alerts, ignores user-initiated `/compact` commands, and deduplicates repeat alerts at the same progress watermark.
+  - **Interactive Alert Banner & 1-Click Adaptive Pre-Emptive Threshold**: when silent compaction is detected, Antigravity pops up a high-contrast radar banner showing the exact drop (`from → to`, `-pct%`), `/rewind` rescue guidance before handoff, a **1-click adaptive button** (`⚡ 阈值下调至 <suggested>（抢跑本次压缩线）`, computed at 80% of pre-compaction tokens rounded down to 8k, floored at 64k), and a dismiss action (`app_dismiss_compaction_alert`).
+  - Added `alertOnSilentCompaction` config option (default `true`) with an instant toggle in **⚙️ Settings** (`静默压缩雷达提醒`) and `silent_compaction_detected` trigger support in `show_handoff_prompt` + `rules/AGENTS.md`.
 - **One-Line `npx` GitHub Installer**:
   - Added `#!/usr/bin/env node` shebang to `install.mjs`, `"bin": { "context-handoff": "./install.mjs" }`, explicit `"files"` manifest (ensuring built `ui/dist/` is included in `npx` git tarballs), and a safe `prepare` script so users can install, inspect status, or uninstall directly via `npx --yes github:bayiwei64-dev/context-handoff`.
   - Added `--ignore-scripts` to runtime bundle `npm install --omit=dev` inside `install.mjs` so installed plugin directories never attempt to invoke `vite` without devDependencies.

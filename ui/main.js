@@ -4,7 +4,7 @@ import {
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
 
-const app = new App({ name: 'Context Handoff', version: '1.2.0' }, {});
+const app = new App({ name: 'Context Handoff', version: '1.3.0' }, {});
 
 const state = {
   dashboard: null,
@@ -108,12 +108,16 @@ function dashboardSignature(d) {
         `${s.conversationId}:${s.currentTokens}:${s.isLatest ? 1 : 0}:${s.cwdMatched ? 1 : 0}:${s.title || ''}`,
     )
     .join('|');
+  const scSig = d.silentCompaction
+    ? `${d.silentCompaction.detectedAt || ''}:${d.silentCompaction.fromTokens}:${d.silentCompaction.toTokens}:${d.silentCompaction.suggestedThreshold}:${d.silentCompaction.dismissed ? 1 : 0}`
+    : 'none';
   return [
     d.conversationId,
     d.latestConversationId,
     d.focusSource,
     d.sessionTitle,
     d.health,
+    scSig,
     d.metrics?.currentTokens,
     d.metrics?.effectiveThreshold,
     d.metrics?.model,
@@ -123,6 +127,7 @@ function dashboardSignature(d) {
     d.config?.thresholdTokens,
     d.config?.defaultModel,
     d.config?.defaultReasoningEffort,
+    d.config?.alertOnSilentCompaction !== false ? 1 : 0,
     (d.recentHandoffs || []).length,
     sessionsSig,
   ].join('#');
@@ -580,6 +585,17 @@ function renderSettings(d) {
         </label>
       </div>
 
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">静默压缩雷达提醒</div>
+          <div class="setting-hint">后台上下文异常骤降时自动弹窗预警，并推荐提前抢跑阈值</div>
+        </div>
+        <label class="toggle-label">
+          <input id="cfg-silent-compaction" type="checkbox" ${cfg.alertOnSilentCompaction !== false ? 'checked' : ''} />
+          <span>${cfg.alertOnSilentCompaction !== false ? '已开启' : '已关闭'}</span>
+        </label>
+      </div>
+
       <div>
         <div class="setting-row" style="margin-bottom:6px;">
           <div>
@@ -693,6 +709,42 @@ function renderHistory(d) {
   `;
 }
 
+function renderSilentCompactionBanner(d) {
+  const sc = d.silentCompaction;
+  if (!sc || sc.dismissed) return '';
+
+  const fromLabel = sc.fromFormatted || formatK(sc.fromTokens);
+  const toLabel = sc.toFormatted || formatK(sc.toTokens);
+  const dropPct = Number(sc.dropPercent || 0);
+  const suggestedTokens = Number(sc.suggestedThreshold || 0);
+  const suggestedLabel = sc.suggestedFormatted || formatK(suggestedTokens);
+  const currentConfigThreshold = Number(d.config?.thresholdTokens || 256000);
+  const showAdaptiveBtn = suggestedTokens > 0 && currentConfigThreshold > suggestedTokens;
+
+  return `
+    <div class="compaction-alert" role="alert">
+      <div class="compaction-alert-title">
+        ⚠️ 检测到后台疑似发生静默压缩：${escapeHtml(fromLabel)} → ${escapeHtml(toLabel)}（-${escapeHtml(dropPct)}%）
+      </div>
+      <div class="compaction-alert-desc">
+        如担心丢失关键约束，建议先输 <code>/rewind</code> 回退到压缩前，再点下方「一键交接开新窗」保住完整记忆。
+      </div>
+      <div class="compaction-alert-actions">
+        ${
+          showAdaptiveBtn
+            ? `<button id="btn-compaction-adapt" type="button" class="btn-compaction-adapt" data-suggested-threshold="${suggestedTokens}" ${state.busy ? 'disabled' : ''}>
+                ⚡ 阈值下调至 ${escapeHtml(suggestedLabel)}（抢跑本次压缩线）
+              </button>`
+            : ''
+        }
+        <button id="btn-compaction-dismiss" type="button" class="btn-compaction-dismiss" ${state.busy ? 'disabled' : ''}>
+          知道了
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const root = document.getElementById('root');
   if (!root) return;
@@ -760,6 +812,8 @@ function render() {
           ${muted ? '<span class="chip">🔕 当前会话已静音</span>' : ''}
         </div>
 
+        ${renderSilentCompactionBanner(d)}
+
         <div class="prompt-banner">${promptText}</div>
 
         ${state.toast ? `<div class="status-toast" role="status">${escapeHtml(state.toast)}</div>` : ''}
@@ -821,6 +875,28 @@ function bindEvents(d) {
 
   document.getElementById('btn-handoff')?.addEventListener('click', triggerHandoff);
 
+  document.getElementById('btn-compaction-adapt')?.addEventListener('click', async (e) => {
+    const suggested = Number(
+      e.currentTarget?.getAttribute('data-suggested-threshold') ||
+        d.silentCompaction?.suggestedThreshold ||
+        0,
+    );
+    if (!Number.isFinite(suggested) || suggested < 5000) return;
+    const convArgs = d.conversationId ? { conversationId: d.conversationId } : {};
+    await callServer('app_update_config', {
+      ...convArgs,
+      thresholdTokens: suggested,
+    });
+    await callServer('app_dismiss_compaction_alert', convArgs);
+    showToast(`预警阈值已下调至 ${formatK(suggested)} tokens（抢跑本次压缩线），下次将提前提醒交接！`);
+  });
+
+  document.getElementById('btn-compaction-dismiss')?.addEventListener('click', async () => {
+    const convArgs = d.conversationId ? { conversationId: d.conversationId } : {};
+    await callServer('app_dismiss_compaction_alert', convArgs);
+    showToast('已关闭本次静默压缩提醒。');
+  });
+
   document.getElementById('btn-snooze')?.addEventListener('click', async () => {
     await callServer('app_snooze', { conversationId: d.conversationId });
     showToast(`已延后提醒，下次将在上下文达到 ${state.dashboard?.metrics?.formattedThreshold || ''} 时提醒。`);
@@ -866,6 +942,13 @@ function bindEvents(d) {
     saveCfg(
       { enabled: e.target.checked },
       e.target.checked ? '已开启自动上下文监测' : '已暂停自动上下文监测',
+    );
+  });
+
+  document.getElementById('cfg-silent-compaction')?.addEventListener('change', (e) => {
+    saveCfg(
+      { alertOnSilentCompaction: e.target.checked },
+      e.target.checked ? '已开启静默压缩雷达提醒' : '已关闭静默压缩雷达提醒',
     );
   });
 
@@ -1002,19 +1085,21 @@ app.ontoolresult = (result) => {
   const incoming = result?.structuredContent;
   if (!incoming) return;
 
-  const isThresholdAlert = incoming.triggerReason === 'threshold_reached';
+  const isAlertTrigger =
+    incoming.triggerReason === 'threshold_reached' ||
+    incoming.triggerReason === 'silent_compaction_detected';
   const incomingTs = Number(incoming.generatedAt || 0);
   const currentTs = Number(state.dashboard?.generatedAt || 0);
 
   // Guard against Antigravity replaying a stale cached callToolResultJson from aux-pane-v2-session
   // after we already fetched newer live data via app_get_dashboard.
-  if (!isThresholdAlert && state.hasFreshServerFetch && incomingTs <= currentTs) {
+  if (!isAlertTrigger && state.hasFreshServerFetch && incomingTs <= currentTs) {
     silentRefresh(true);
     return;
   }
 
   state.dashboard = incoming;
-  if (isThresholdAlert && incoming.conversationId) {
+  if (isAlertTrigger && incoming.conversationId) {
     state.pinnedConversationId = incoming.conversationId;
   }
   if (incoming.triggerReason === 'dashboard') {
@@ -1025,7 +1110,7 @@ app.ontoolresult = (result) => {
   // If the delivered result is a cached snapshot (older than 2s or missing generatedAt),
   // immediately pull live metrics for the currently focused window.
   const isStaleReplay = !incomingTs || Date.now() - incomingTs > 2000;
-  if (!isThresholdAlert && state.connected && isStaleReplay) {
+  if (!isAlertTrigger && state.connected && isStaleReplay) {
     silentRefresh(true);
   }
 };
@@ -1065,9 +1150,12 @@ async function init() {
     await callServer('app_get_dashboard', {});
   } else {
     render();
-    // Always sync live state on mount unless frozen on a specific threshold alert card,
+    // Always sync live state on mount unless frozen on a specific alert card,
     // because Antigravity replays cached callToolResultJson when restoring aux-pane tabs.
-    if (state.dashboard.triggerReason !== 'threshold_reached') {
+    const isAlertCard =
+      state.dashboard.triggerReason === 'threshold_reached' ||
+      state.dashboard.triggerReason === 'silent_compaction_detected';
+    if (!isAlertCard) {
       silentRefresh(true);
     }
   }

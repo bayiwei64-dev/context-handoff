@@ -10,10 +10,13 @@ import { discoverAvailableModels, resolveModelAndEffort } from '../lib/models.mj
 import {
   DEFAULT_CONFIG,
   analyzeTranscript,
+  computePreemptiveThreshold,
+  detectSilentCompaction,
   discoverLiveSessions,
   inspectTranscriptHead,
   readConfig,
   readSessions,
+  readState,
   updateConfig,
   upsertSession,
 } from '../lib/store.mjs';
@@ -146,7 +149,13 @@ try {
       encoding: 'utf8',
       env: { ...process.env, PLUGIN_DATA: agyData, PLUGIN_ROOT: rootDir },
     });
-    assert(runCompact.status === 0 && !JSON.parse(runCompact.stdout).injectSteps?.length, 'Post-compaction low tokens should not alert');
+    const outCompact = JSON.parse(runCompact.stdout);
+    assert(
+      runCompact.status === 0 &&
+        outCompact.injectSteps?.length === 1 &&
+        outCompact.injectSteps[0].systemMessage?.systemMessage?.includes('silent_compaction_detected'),
+      `Unprompted 268.9k -> 125.8k drop at step 3 should trigger Silent Compaction Radar and reset lastPromptedAtTokens: ${runCompact.stdout}`,
+    );
 
     fs.appendFileSync(
       agyTranscript,
@@ -2000,7 +2009,7 @@ try {
           const init = await call(1, 'initialize', {
             protocolVersion: '2024-11-05',
             capabilities: {},
-            clientInfo: { name: 'test-hook', version: '1.2.0' },
+            clientInfo: { name: 'test-hook', version: '1.3.0' },
           });
           child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
           const res = await call(2, 'tools/call', { name: 'show_handoff_prompt', arguments: {} });
@@ -2011,7 +2020,7 @@ try {
       };
 
       const cwdProbe = await runMcpProbe(dirB, { CODEX_THREAD_ID: '' });
-      assert(cwdProbe.serverInfo?.version === '1.2.0', `Expected MCP server v1.2.0, got ${cwdProbe.serverInfo?.version}`);
+      assert(cwdProbe.serverInfo?.version === '1.3.0', `Expected MCP server v1.3.0, got ${cwdProbe.serverInfo?.version}`);
       assert(
         cwdProbe.dashboard?.conversationId === idB &&
           cwdProbe.dashboard?.focusSource === 'cwd-match' &&
@@ -2029,7 +2038,476 @@ try {
       );
     }
 
-    console.log('[PASS] Claude Code & Codex cwd-aware window matching (dirB beats 10s-newer dirA, both listed) & MCP focusSource (cwd-match/env, v1.2.0) verified.');
+    console.log('[PASS] Claude Code & Codex cwd-aware window matching (dirB beats 10s-newer dirA, both listed) & MCP focusSource (cwd-match/env, v1.3.0) verified.');
+  }
+
+  // =========================================================================
+  // 11. Silent Compaction Radar (v1.3.0): Detection, Anti-False-Positives & MCP
+  // =========================================================================
+  {
+    // 11a. Pure helper unit checks: computePreemptiveThreshold & detectSilentCompaction guards
+    assert(DEFAULT_CONFIG.alertOnSilentCompaction === true, 'DEFAULT_CONFIG.alertOnSilentCompaction must default to true');
+    assert(computePreemptiveThreshold(172000) === 136000, `Expected 172000 -> 136000, got ${computePreemptiveThreshold(172000)}`);
+    assert(computePreemptiveThreshold(200000) === 160000, `Expected 200000 -> 160000, got ${computePreemptiveThreshold(200000)}`);
+    assert(computePreemptiveThreshold(160000) === 128000, `Expected 160000 -> 128000, got ${computePreemptiveThreshold(160000)}`);
+    assert(computePreemptiveThreshold(60000) === 64000, `Expected 60000 -> 64000 floor, got ${computePreemptiveThreshold(60000)}`);
+
+    // Short chat (< 60k): 50k -> 30k MUST NOT trigger
+    assert(
+      detectSilentCompaction({
+        prevState: { lastSeenTokens: 50000, lastSeenSteps: 10, lastSeenProgress: 10, lastSeenBytes: 20000 },
+        metrics: { currentTokens: 30000, tokenSource: 'exact', totalSteps: 12, latestStepIndex: 12, transcriptBytes: 24000 },
+      }) === null,
+      'Short chat drop (50k -> 30k) must NOT trigger silent compaction',
+    );
+
+    // Small drop (< 25% / < 30k): 170k -> 145k MUST NOT trigger
+    assert(
+      detectSilentCompaction({
+        prevState: { lastSeenTokens: 170000, lastSeenSteps: 20, lastSeenProgress: 20, lastSeenBytes: 50000 },
+        metrics: { currentTokens: 145000, tokenSource: 'exact', totalSteps: 22, latestStepIndex: 22, transcriptBytes: 55000 },
+      }) === null,
+      'Small drop (170k -> 145k) must NOT trigger silent compaction',
+    );
+
+    // 11b. End-to-end Antigravity hook: High-water mark drop (172,000 -> 114,000) + anti-spam + MCP stdio
+    const radarData = path.join(tmpDir, 'radar-data');
+    const radarBrain = path.join(tmpDir, 'radar-agy', 'brain');
+    const radarAnn = path.join(tmpDir, 'radar-agy', 'annotations');
+    const radarConvId = 'radar-conv-1';
+    const radarLogsDir = path.join(radarBrain, radarConvId, '.system_generated', 'logs');
+    fs.mkdirSync(radarLogsDir, { recursive: true });
+    fs.mkdirSync(radarAnn, { recursive: true });
+    const radarTranscript = path.join(radarLogsDir, 'transcript.jsonl');
+
+    fs.writeFileSync(
+      radarTranscript,
+      [
+        JSON.stringify({
+          step_index: 0,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          content: '<USER_REQUEST>\n重构认证模块与权限体系\n</USER_REQUEST>',
+        }),
+        JSON.stringify({
+          step_index: 10,
+          source: 'MODEL',
+          type: 'PLANNER_RESPONSE',
+          model: 'gemini-4-neon-high',
+          input_tokens: 22000,
+          cache_read_tokens: 149000,
+          output_tokens: 1000,
+        }),
+      ].join('\n'),
+      'utf8',
+    );
+
+    const radarPayload = {
+      conversationId: radarConvId,
+      workspacePaths: [rootDir],
+      transcriptPath: radarTranscript,
+      modelName: 'gemini-4-neon-high',
+      invocationNum: 10,
+      hookEventName: 'PreInvocation',
+    };
+
+    const runHook = (dataDir, payload, extraArgs = []) => {
+      const res = spawnSync(
+        process.execPath,
+        [path.join(rootDir, 'scripts', 'context-monitor.mjs'), ...extraArgs],
+        {
+          input: JSON.stringify(payload),
+          encoding: 'utf8',
+          env: { ...process.env, PLUGIN_DATA: dataDir, PLUGIN_ROOT: rootDir },
+        },
+      );
+      assert(res.status === 0, `context-monitor hook exited ${res.status}: ${res.stderr}`);
+      return JSON.parse(res.stdout);
+    };
+
+    // Baseline turn at 172,000 tokens (below 256k threshold -> silent, records watermark)
+    const baseOut = runHook(radarData, radarPayload);
+    assert(!baseOut.injectSteps?.length, `Baseline 172k turn should not alert: ${JSON.stringify(baseOut)}`);
+
+    // Silent compaction happens: step advances 10 -> 12, tokens drop 172,000 -> 114,000
+    fs.appendFileSync(
+      radarTranscript,
+      `\n${JSON.stringify({
+        step_index: 12,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        model: 'gemini-4-neon-high',
+        input_tokens: 14000,
+        cache_read_tokens: 99000,
+        output_tokens: 1000,
+      })}`,
+      'utf8',
+    );
+
+    const dropOut = runHook(radarData, { ...radarPayload, invocationNum: 12 });
+    const dropMsg = dropOut.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert(
+      dropOut.injectSteps?.length === 1 &&
+        dropMsg.includes('silent_compaction_detected') &&
+        dropMsg.includes('show_handoff_prompt') &&
+        dropMsg.includes('136k'),
+      `Expected silent_compaction_detected alert with 136k suggestion, got: ${JSON.stringify(dropOut)}`,
+    );
+
+    const stateAfterDrop = readState(radarData).conversations[radarConvId];
+    assert(
+      stateAfterDrop?.lastSilentCompaction?.reason === 'token_drop' &&
+        stateAfterDrop.lastSilentCompaction.fromTokens === 172000 &&
+        stateAfterDrop.lastSilentCompaction.toTokens === 114000 &&
+        stateAfterDrop.lastSilentCompaction.dropTokens === 58000 &&
+        stateAfterDrop.lastSilentCompaction.dropPercent === 34 &&
+        stateAfterDrop.lastSilentCompaction.suggestedThreshold === 136000 &&
+        stateAfterDrop.lastSilentCompaction.dismissed === false,
+      `Unexpected persisted lastSilentCompaction: ${JSON.stringify(stateAfterDrop?.lastSilentCompaction)}`,
+    );
+
+    // Anti-spam: re-running at the exact same step MUST NOT emit a duplicate alert
+    const dupOut = runHook(radarData, { ...radarPayload, invocationNum: 12 });
+    assert(!dupOut.injectSteps?.length, `Same-step re-invocation must suppress duplicate compaction alert: ${JSON.stringify(dupOut)}`);
+
+    // 11c. Anti-false-positive /rewind: drop 172,000 -> 114,000 where steps & size DECREASE
+    {
+      const rewindData = path.join(tmpDir, 'radar-rewind-data');
+      const rewindTranscript = path.join(tmpDir, 'radar-rewind.jsonl');
+      const rewindLines = [
+        JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n实现支付回调\n</USER_REQUEST>' }),
+        JSON.stringify({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 14000, cache_read_tokens: 99000, output_tokens: 1000 }),
+        JSON.stringify({ step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n继续扩展单元测试\n</USER_REQUEST>' }),
+        JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 22000, cache_read_tokens: 149000, output_tokens: 1000 }),
+      ];
+      fs.writeFileSync(rewindTranscript, rewindLines.join('\n'), 'utf8');
+      const rewindPayload = {
+        conversationId: 'radar-rewind-conv',
+        workspacePaths: [rootDir],
+        transcriptPath: rewindTranscript,
+        modelName: 'gemini-4-neon-high',
+        invocationNum: 4,
+        hookEventName: 'PreInvocation',
+      };
+      // Record 172k watermark at step 3
+      assert(!runHook(rewindData, rewindPayload).injectSteps?.length, 'Rewind baseline should not alert');
+
+      // Simulate /rewind back to step 1 (114,000 tokens, fewer steps & smaller file)
+      fs.writeFileSync(rewindTranscript, rewindLines.slice(0, 2).join('\n'), 'utf8');
+      const afterRewind = runHook(rewindData, { ...rewindPayload, invocationNum: 5 });
+      assert(
+        !afterRewind.injectSteps?.length && !readState(rewindData).conversations['radar-rewind-conv']?.lastSilentCompaction,
+        `/rewind rollback (172k -> 114k with decreasing steps) MUST NOT trigger silent compaction: ${JSON.stringify(afterRewind)}`,
+      );
+    }
+
+    // 11d. Anti-false-positive manual /compact: drop 172,000 -> 114,000 with lastUserInput: "/compact focus on auth"
+    {
+      const manualData = path.join(tmpDir, 'radar-manual-compact-data');
+      const manualTranscript = path.join(tmpDir, 'radar-manual-compact.jsonl');
+      fs.writeFileSync(
+        manualTranscript,
+        [
+          JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n实现 OAuth\n</USER_REQUEST>' }),
+          JSON.stringify({ step_index: 5, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 22000, cache_read_tokens: 149000, output_tokens: 1000 }),
+        ].join('\n'),
+        'utf8',
+      );
+      const manualPayload = {
+        conversationId: 'radar-manual-conv',
+        workspacePaths: [rootDir],
+        transcriptPath: manualTranscript,
+        modelName: 'gemini-4-neon-high',
+        invocationNum: 5,
+        hookEventName: 'PreInvocation',
+      };
+      assert(!runHook(manualData, manualPayload).injectSteps?.length, 'Manual /compact baseline should not alert');
+
+      fs.appendFileSync(
+        manualTranscript,
+        `\n${JSON.stringify({
+          step_index: 6,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          content: '/compact focus on auth',
+        })}\n${JSON.stringify({
+          step_index: 7,
+          source: 'MODEL',
+          type: 'PLANNER_RESPONSE',
+          model: 'gemini-4-neon-high',
+          input_tokens: 14000,
+          cache_read_tokens: 99000,
+          output_tokens: 1000,
+        })}`,
+        'utf8',
+      );
+      const afterManual = runHook(manualData, {
+        ...manualPayload,
+        invocationNum: 7,
+        lastUserInput: '/compact focus on auth',
+      });
+      assert(
+        !afterManual.injectSteps?.length && !readState(manualData).conversations['radar-manual-conv']?.lastSilentCompaction,
+        `Manual "/compact focus on auth" MUST NOT trigger silent compaction: ${JSON.stringify(afterManual)}`,
+      );
+    }
+
+    // 11e. Anti-false-positive small drop (170k -> 145k) & short chat (50k -> 30k) via real hook
+    {
+      const smallData = path.join(tmpDir, 'radar-small-data');
+      const smallTranscript = path.join(tmpDir, 'radar-small.jsonl');
+      fs.writeFileSync(
+        smallTranscript,
+        [
+          JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n短对话测试\n</USER_REQUEST>' }),
+          JSON.stringify({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 10000, cache_read_tokens: 39000, output_tokens: 1000 }),
+        ].join('\n'),
+        'utf8',
+      );
+      const smallPayload = {
+        conversationId: 'radar-small-conv',
+        workspacePaths: [rootDir],
+        transcriptPath: smallTranscript,
+        modelName: 'gemini-4-neon-high',
+        invocationNum: 1,
+        hookEventName: 'PreInvocation',
+      };
+      assert(!runHook(smallData, smallPayload).injectSteps?.length, '50k baseline should not alert');
+
+      // 50k -> 30k (< 60k)
+      fs.appendFileSync(
+        smallTranscript,
+        `\n${JSON.stringify({ step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 5000, cache_read_tokens: 24500, output_tokens: 500 })}`,
+        'utf8',
+      );
+      assert(!runHook(smallData, smallPayload).injectSteps?.length, 'Short chat 50k -> 30k must NOT trigger alert');
+
+      // Rise to 170k, then small drop to 145k (< 25% and < 30k)
+      fs.appendFileSync(
+        smallTranscript,
+        `\n${JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 20000, cache_read_tokens: 149000, output_tokens: 1000 })}`,
+        'utf8',
+      );
+      assert(!runHook(smallData, smallPayload).injectSteps?.length, '170k baseline should not alert');
+
+      fs.appendFileSync(
+        smallTranscript,
+        `\n${JSON.stringify({ step_index: 4, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 15000, cache_read_tokens: 129000, output_tokens: 1000 })}`,
+        'utf8',
+      );
+      assert(!runHook(smallData, smallPayload).injectSteps?.length, 'Small drop 170k -> 145k must NOT trigger alert');
+    }
+
+    // 11f. Explicit Claude Code compact_boundary marker triggers cleanly
+    {
+      const ccMarkerData = path.join(tmpDir, 'radar-cc-marker-data');
+      const ccMarkerTranscript = path.join(tmpDir, 'radar-cc-marker.jsonl');
+      fs.writeFileSync(
+        ccMarkerTranscript,
+        [
+          JSON.stringify({ type: 'user', message: { role: 'user', content: 'Audit DB schema' } }),
+          JSON.stringify({
+            type: 'assistant',
+            message: {
+              role: 'assistant',
+              model: 'claude-opus-4-6',
+              usage: { input_tokens: 18000, cache_creation_input_tokens: 2000, cache_read_input_tokens: 140000, output_tokens: 1000 },
+            },
+          }),
+        ].join('\n'),
+        'utf8',
+      );
+      const ccMarkerPayload = {
+        session_id: 'cc-radar-marker-1',
+        transcript_path: ccMarkerTranscript,
+        cwd: rootDir,
+        hook_event_name: 'UserPromptSubmit',
+      };
+      assert(!runHook(ccMarkerData, ccMarkerPayload).hookSpecificOutput, 'Claude marker baseline (161k) should not alert');
+
+      // Append explicit Claude Code compact_boundary system entry
+      fs.appendFileSync(
+        ccMarkerTranscript,
+        `\n${JSON.stringify({ type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted' })}\n${JSON.stringify({
+          type: 'assistant',
+          message: {
+            role: 'assistant',
+            model: 'claude-opus-4-6',
+            usage: { input_tokens: 12000, cache_creation_input_tokens: 0, cache_read_input_tokens: 118000, output_tokens: 1000 },
+          },
+        })}`,
+        'utf8',
+      );
+      const ccMarkerOut = runHook(ccMarkerData, ccMarkerPayload);
+      assert(
+        ccMarkerOut.hookSpecificOutput?.hookEventName === 'UserPromptSubmit' &&
+          ccMarkerOut.hookSpecificOutput?.additionalContext?.includes('silent_compaction_detected'),
+        `Claude compact_boundary marker should trigger silent compaction alert: ${JSON.stringify(ccMarkerOut)}`,
+      );
+      const ccState = readState(ccMarkerData).conversations['cc-radar-marker-1'];
+      assert(
+        ccState?.lastSilentCompaction?.reason === 'explicit_marker' &&
+          ccState.lastSilentCompaction.fromTokens === 161000 &&
+          ccState.lastSilentCompaction.suggestedThreshold === 128000,
+        `Unexpected Claude explicit_marker persisted state: ${JSON.stringify(ccState?.lastSilentCompaction)}`,
+      );
+    }
+
+    // 11g. Toggle off: alertOnSilentCompaction: false suppresses alert cleanly
+    {
+      const offData = path.join(tmpDir, 'radar-off-data');
+      updateConfig(offData, { alertOnSilentCompaction: false });
+      assert(readConfig(offData).alertOnSilentCompaction === false, 'updateConfig must persist alertOnSilentCompaction: false');
+
+      const offTranscript = path.join(tmpDir, 'radar-off.jsonl');
+      fs.writeFileSync(
+        offTranscript,
+        [
+          JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n关闭雷达测试\n</USER_REQUEST>' }),
+          JSON.stringify({ step_index: 5, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 22000, cache_read_tokens: 149000, output_tokens: 1000 }),
+        ].join('\n'),
+        'utf8',
+      );
+      const offPayload = {
+        conversationId: 'radar-off-conv',
+        workspacePaths: [rootDir],
+        transcriptPath: offTranscript,
+        modelName: 'gemini-4-neon-high',
+        invocationNum: 5,
+        hookEventName: 'PreInvocation',
+      };
+      assert(!runHook(offData, offPayload).injectSteps?.length, 'Toggle-off baseline should not alert');
+
+      fs.appendFileSync(
+        offTranscript,
+        `\n${JSON.stringify({ step_index: 7, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', input_tokens: 14000, cache_read_tokens: 99000, output_tokens: 1000 })}`,
+        'utf8',
+      );
+      const offOut = runHook(offData, { ...offPayload, invocationNum: 7 });
+      assert(
+        !offOut.injectSteps?.length && !readState(offData).conversations['radar-off-conv']?.lastSilentCompaction,
+        `alertOnSilentCompaction: false must suppress alert cleanly: ${JSON.stringify(offOut)}`,
+      );
+    }
+
+    // 11h. MCP stdio test: show_handoff_prompt returns silentCompaction & app_dismiss_compaction_alert clears it
+    {
+      const mcpChild = spawn(
+        process.execPath,
+        [
+          path.join(rootDir, 'server', 'mcp-server.mjs'),
+          '--harness',
+          'antigravity',
+          '--data-dir',
+          radarData,
+          '--plugin-root',
+          rootDir,
+        ],
+        {
+          env: {
+            ...process.env,
+            CONTEXT_HANDOFF_BRAIN_DIR: radarBrain,
+            CONTEXT_HANDOFF_ANNOTATIONS_DIR: radarAnn,
+            CONTEXT_HANDOFF_DISABLE_AGY_CLI: '1',
+          },
+          stdio: ['pipe', 'pipe', 'pipe'],
+        },
+      );
+
+      const pending = new Map();
+      let buf = '';
+      mcpChild.stdout.setEncoding('utf8');
+      mcpChild.stdout.on('data', (chunk) => {
+        buf += chunk;
+        let nl;
+        while ((nl = buf.indexOf('\n')) !== -1) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg.id !== undefined && pending.has(msg.id)) {
+              const resolver = pending.get(msg.id);
+              pending.delete(msg.id);
+              resolver(msg);
+            }
+          } catch {
+            // ignore non-JSON lines
+          }
+        }
+      });
+
+      const callRpc = (id, method, params) =>
+        new Promise((resolve, reject) => {
+          const t = setTimeout(() => reject(new Error(`Radar MCP RPC timeout: ${method}`)), 8000);
+          pending.set(id, (msg) => {
+            clearTimeout(t);
+            resolve(msg);
+          });
+          mcpChild.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+        });
+
+      try {
+        const init = await callRpc(1, 'initialize', {
+          protocolVersion: '2024-11-05',
+          capabilities: {},
+          clientInfo: { name: 'test-hook', version: '1.3.0' },
+        });
+        assert(init.result?.serverInfo?.version === '1.3.0', `Expected MCP server v1.3.0, got ${init.result?.serverInfo?.version}`);
+        mcpChild.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+
+        // 1) show_handoff_prompt with triggerReason: silent_compaction_detected returns formatted silentCompaction payload
+        const showRes = await callRpc(2, 'tools/call', {
+          name: 'show_handoff_prompt',
+          arguments: { conversationId: radarConvId, triggerReason: 'silent_compaction_detected' },
+        });
+        const showDash = showRes.result?.structuredContent;
+        const showText = showRes.result?.content?.[0]?.text || '';
+        assert(
+          showDash?.silentCompaction?.fromTokens === 172000 &&
+            showDash.silentCompaction.toTokens === 114000 &&
+            showDash.silentCompaction.dropPercent === 34 &&
+            showDash.silentCompaction.suggestedThreshold === 136000 &&
+            showDash.silentCompaction.fromFormatted === '172k' &&
+            showDash.silentCompaction.toFormatted === '114k' &&
+            showDash.silentCompaction.suggestedFormatted === '136k' &&
+            showDash.silentCompaction.dismissed === false,
+          `MCP show_handoff_prompt missing/bad silentCompaction payload: ${JSON.stringify(showDash?.silentCompaction)}`,
+        );
+        assert(
+          showText.includes('172k') && showText.includes('114k') && showText.includes('136k'),
+          `MCP show_handoff_prompt summary text should describe silent compaction drop: ${showText}`,
+        );
+
+        // 2) app_update_config supports toggling alertOnSilentCompaction
+        const cfgRes = await callRpc(3, 'tools/call', {
+          name: 'app_update_config',
+          arguments: { conversationId: radarConvId, alertOnSilentCompaction: false },
+        });
+        assert(
+          cfgRes.result?.structuredContent?.config?.alertOnSilentCompaction === false,
+          `app_update_config should persist alertOnSilentCompaction: false: ${JSON.stringify(cfgRes.result?.structuredContent?.config)}`,
+        );
+
+        // 3) app_dismiss_compaction_alert clears silentCompaction cleanly
+        const dismissRes = await callRpc(4, 'tools/call', {
+          name: 'app_dismiss_compaction_alert',
+          arguments: { conversationId: radarConvId },
+        });
+        assert(
+          dismissRes.result?.structuredContent?.silentCompaction === null,
+          `app_dismiss_compaction_alert must clear silentCompaction to null: ${JSON.stringify(dismissRes.result?.structuredContent?.silentCompaction)}`,
+        );
+        assert(
+          readState(radarData).conversations[radarConvId]?.lastSilentCompaction?.dismissed === true,
+          'app_dismiss_compaction_alert must persist dismissed: true in state.json',
+        );
+      } finally {
+        mcpChild.kill();
+      }
+    }
+
+    console.log('[PASS] Silent Compaction Radar (172k->114k drop, 136k suggestion, /rewind & /compact & small/short guards, anti-spam, compact_boundary, toggle-off, MCP show & dismiss) verified.');
   }
 
   console.log('\nAll Context Handoff tests & benchmarks passed!');

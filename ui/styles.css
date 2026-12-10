@@ -270,6 +270,112 @@ body {
   border-radius: 6px;
 }
 
+.compaction-alert {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1.5px solid rgba(217, 119, 6, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.compaction-alert-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #92400e;
+  line-height: 1.45;
+}
+
+.compaction-alert-desc {
+  font-size: 12px;
+  color: #78350f;
+  line-height: 1.45;
+}
+
+.compaction-alert-desc code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(217, 119, 6, 0.16);
+  color: #78350f;
+}
+
+.compaction-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.btn-compaction-adapt {
+  background: #d97706;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border-color: transparent;
+}
+
+.btn-compaction-adapt:hover:not(:disabled) {
+  background: #b45309;
+}
+
+.btn-compaction-dismiss {
+  background: var(--ch-bg);
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+.btn-compaction-dismiss:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.16);
+}
+
+[data-theme="dark"] .compaction-alert {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+[data-theme="dark"] .compaction-alert-title {
+  color: #fde68a;
+}
+
+[data-theme="dark"] .compaction-alert-desc {
+  color: #fef3c7;
+}
+
+[data-theme="dark"] .compaction-alert-desc code {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .btn-compaction-adapt {
+  background: #f59e0b;
+  color: #111827;
+}
+
+[data-theme="dark"] .btn-compaction-adapt:hover:not(:disabled) {
+  background: #fbbf24;
+}
+
+[data-theme="dark"] .btn-compaction-dismiss {
+  background: rgba(15, 23, 42, 0.45);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+[data-theme="dark"] .btn-compaction-dismiss:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.24);
+}
+
 .prompt-banner {
   padding: 10px 12px;
   border-radius: 10px;

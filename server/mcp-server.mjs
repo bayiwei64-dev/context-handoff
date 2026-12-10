@@ -493,6 +493,28 @@ function buildDashboardData(
             ? 'user-view'
             : 'activity';
 
+  const rawSc = convState.lastSilentCompaction;
+  const silentCompaction =
+    rawSc && typeof rawSc === 'object' && !rawSc.dismissed
+      ? {
+          reason: rawSc.reason || 'token_drop',
+          fromTokens: Number(rawSc.fromTokens || 0),
+          toTokens: Number(rawSc.toTokens || 0),
+          dropTokens: Number(
+            rawSc.dropTokens ??
+              Math.max(0, Number(rawSc.fromTokens || 0) - Number(rawSc.toTokens || 0)),
+          ),
+          dropPercent: Number(rawSc.dropPercent || 0),
+          suggestedThreshold: Number(rawSc.suggestedThreshold || 0),
+          fromFormatted: formatTokens(Number(rawSc.fromTokens || 0)),
+          toFormatted: formatTokens(Number(rawSc.toTokens || 0)),
+          suggestedFormatted: formatTokens(Number(rawSc.suggestedThreshold || 0)),
+          stepCount: Number(rawSc.stepCount || 0),
+          detectedAt: rawSc.detectedAt || '',
+          dismissed: false,
+        }
+      : null;
+
   return {
     generatedAt: Date.now(),
     focusSource,
@@ -513,6 +535,7 @@ function buildDashboardData(
     pluginRoot: PLUGIN_ROOT,
     dataDir: DATA_DIR,
     health,
+    silentCompaction,
     metrics: {
       currentTokens,
       formattedTokens: formatTokens(currentTokens),
@@ -556,7 +579,7 @@ function slugify(text) {
 
 const server = new McpServer({
   name: 'context-handoff',
-  version: '1.2.0',
+  version: '1.3.0',
 });
 
 // 1. Register the MCP App HTML resource (Antigravity renders this interactively)
@@ -598,7 +621,7 @@ server.registerTool(
         .optional()
         .describe('Current conversation/session ID (optional; defaults to freshest active window).'),
       triggerReason: z
-        .enum(['threshold_reached', 'manual', 'dashboard'])
+        .enum(['threshold_reached', 'silent_compaction_detected', 'manual', 'dashboard'])
         .optional()
         .describe('Why the handoff card is being shown.'),
       harness: z
@@ -622,11 +645,15 @@ server.registerTool(
     const dashboard = buildDashboardData(conversationId, triggerReason || 'manual', harness || '', {
       extra,
     });
-    const { metrics, health, harnessMeta } = dashboard;
-    const summaryText =
-      health === 'critical'
-        ? `[${harnessMeta.shortLabel}] 已展示上下文预警与交接卡片：当前上下文约 ${metrics.currentTokens.toLocaleString()} tokens（阈值 ${metrics.effectiveThreshold.toLocaleString()} tokens）。请等待用户确认是否生成交接文档并开启新窗口。`
-        : `[${harnessMeta.shortLabel}] 已展示 Context Handoff 控制面板：当前上下文约 ${metrics.currentTokens.toLocaleString()} tokens（阈值 ${metrics.effectiveThreshold.toLocaleString()} tokens）。`;
+    const { metrics, health, harnessMeta, silentCompaction } = dashboard;
+    let summaryText;
+    if (triggerReason === 'silent_compaction_detected' && silentCompaction) {
+      summaryText = `[${harnessMeta.shortLabel}] ⚠️ 检测到后台疑似发生静默压缩：上下文从 ${silentCompaction.fromFormatted} 骤降至 ${silentCompaction.toFormatted}（-${silentCompaction.dropPercent}%）。已展示预警卡片，建议先确认是否需要 /rewind 回退或点击一键将预警阈值下调至 ${silentCompaction.suggestedFormatted} 抢跑后续压缩线。`;
+    } else if (health === 'critical') {
+      summaryText = `[${harnessMeta.shortLabel}] 已展示上下文预警与交接卡片：当前上下文约 ${metrics.currentTokens.toLocaleString()} tokens（阈值 ${metrics.effectiveThreshold.toLocaleString()} tokens）。请等待用户确认是否生成交接文档并开启新窗口。`;
+    } else {
+      summaryText = `[${harnessMeta.shortLabel}] 已展示 Context Handoff 控制面板：当前上下文约 ${metrics.currentTokens.toLocaleString()} tokens（阈值 ${metrics.effectiveThreshold.toLocaleString()} tokens）。`;
+    }
 
     return {
       content: [{ type: 'text', text: summaryText }],
@@ -855,6 +882,7 @@ server.registerTool(
       defaultReasoningEffort: z.string().optional(),
       saveWorkspaceCopy: z.boolean().optional(),
       autoArchiveOld: z.boolean().optional(),
+      alertOnSilentCompaction: z.boolean().optional(),
       conversationId: z.string().optional(),
     },
     _meta: {
@@ -928,6 +956,37 @@ server.registerTool(
     const dashboard = buildDashboardData(targetId, 'dashboard', '', { extra });
     return {
       content: [{ type: 'text', text: muted ? 'muted' : 'unmuted' }],
+      structuredContent: dashboard,
+    };
+  },
+);
+
+server.registerTool(
+  'app_dismiss_compaction_alert',
+  {
+    title: 'Dismiss Silent Compaction Alert',
+    description: 'Dismiss the active silent compaction radar alert for the conversation.',
+    inputSchema: {
+      conversationId: z.string().optional(),
+    },
+    _meta: {
+      ui: { visibility: ['app'] },
+    },
+  },
+  async ({ conversationId } = {}, extra) => {
+    const dashboardBefore = buildDashboardData(conversationId, 'dashboard', '', { extra });
+    const targetId = dashboardBefore.conversationId;
+    if (targetId) {
+      const stateStore = readState(DATA_DIR);
+      const existing = stateStore.conversations[targetId]?.lastSilentCompaction;
+      updateConversationState(DATA_DIR, targetId, {
+        lastSilentCompaction:
+          existing && typeof existing === 'object' ? { ...existing, dismissed: true } : null,
+      });
+    }
+    const dashboard = buildDashboardData(targetId, 'dashboard', '', { extra });
+    return {
+      content: [{ type: 'text', text: 'dismissed' }],
       structuredContent: dashboard,
     };
   },

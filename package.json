@@ -1,6 +1,6 @@
 {
   "name": "context-handoff",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Monitor AI conversation context length, prompt with an interactive handoff card when crossing a threshold, generate a structured handoff document, and seamlessly spawn a fresh conversation window to continue the task.",
   "type": "module",
   "bin": {
