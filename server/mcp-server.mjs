@@ -579,7 +579,7 @@ function slugify(text) {
 
 const server = new McpServer({
   name: 'context-handoff',
-  version: '1.3.0',
+  version: '1.3.1',
 });
 
 // 1. Register the MCP App HTML resource (Antigravity renders this interactively)

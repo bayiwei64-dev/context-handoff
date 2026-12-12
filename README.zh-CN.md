@@ -4,12 +4,16 @@
 
 [English](./README.md) | **简体中文**
 
-**跨 Harness AI 上下文监测、预警与一键无损交接插件** — 解决长对话导致的 **Context Rot（上下文退化）**，原生支持 **Antigravity（反重力）**、**OpenAI Codex** 与 **Claude Code**。
+**在 Context Rot（上下文退化）与后台静默压缩打断节奏之前，一键无损交接。** 实时精确监测 Token、内置**静默压缩雷达**，一键沉淀结构化 `HANDOFF.md` 并携带目标模型与推理强度开启全新干净窗口 — 原生支持 **Antigravity（反重力）**、**OpenAI Codex** 与 **Claude Code**。
 
 [![CI](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-v1.3.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.3.0)
-[![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](#快速安装)
+[![Version](https://img.shields.io/badge/version-v1.3.1-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.3.1)
+[![Node](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen)](#快速安装)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+<br />
+
+![Context Handoff Interactive Card](./assets/preview-card.svg)
 
 </div>
 
@@ -34,7 +38,7 @@
 | --- | --- | --- | --- |
 | **自动上下文监测 Hook** | ✅ `SessionStart` + `PreInvocation` 原生 Hook | ✅ `UserPromptSubmit` Hook（安全合并写入 `~/.claude/settings.json`，自动保留 `.bak` 备份） | ⚙️ MCP + Skill + 实时只读 SQLite/JSONL 检查（Codex CLI Hook 需持久信任且无稳定独立配置 CLI，安装器**刻意不写入** `~/.codex/hooks.json`） |
 | **精确 Token 解析** | ✅ `input_tokens + cache_read_tokens + output_tokens`（忽略 0-token 异常中断行，支持压缩后自动重置提醒） | ✅ `input_tokens + cache_creation + cache_read + output_tokens` | ✅ 优先取 `.jsonl` / SQLite 精确 `last_token_usage` + `model_context_window`（**绝不误用**累计 `total_token_usage` 或 `threads.tokens_used`）；已迁移且无精确计数时基于 `contextCompaction` 后的 `thread_items` 估算并明确标为 `estimated` |
-| **会话存储读取** | ✅ `~/.gemini/antigravity*/brain/*` + `annotations/*.pbtxt` | ✅ `~/.claude/projects/**/*.jsonl` | ✅ **零依赖只读 SQLite**（`~/.codex/state_5.sqlite` + `thread_history_1.sqlite`，Node 22+ 内置 `node:sqlite`，`{ readOnly: true }`）+ `sessions/*.jsonl` / `archived_sessions/*.jsonl`（Node 18/20 自动回退 JSONL） |
+| **会话存储读取** | ✅ `~/.gemini/antigravity*/brain/*` + `annotations/*.pbtxt` | ✅ `~/.claude/projects/**/*.jsonl`（自动识别 `CLAUDE_CONFIG_DIR`） | ✅ **零依赖只读 SQLite**（`~/.codex/state_5.sqlite` + `thread_history_1.sqlite`，Node 22+ 内置 `node:sqlite`，`{ readOnly: true }`）+ `sessions/*.jsonl` / `archived_sessions/*.jsonl`（Node 20 自动回退 JSONL；自动识别 `CODEX_HOME`） |
 | **多窗口聚焦与切窗** | ✅ 读取 `annotations/*.pbtxt` `last_user_view_time` 实现**被动点击切窗即时同步** + 防止侧边栏缓存回放覆盖 + 新建空白窗口严格显示 `0 tokens` + 顶部下拉切换器 | ✅ 优先识别 `CLAUDE_SESSION_ID`，否则按 `cwd` 优先匹配当前项目终端，同时保留其他目录活跃会话在切换列表 | ✅ 优先识别 `CODEX_THREAD_ID`，否则按 `cwd`（兼容 Windows `\\?\` 扩展路径）优先匹配当前项目线程，并自动过滤后台 Subagent |
 | **交互界面** | ✅ 原生 **MCP App 交互卡片**（内联卡片 + 侧边栏面板 + 全局面板） | ✅ MCP 工具 + `/handoff` 斜杠命令 | ✅ MCP 工具 + `~/.codex/skills/context-handoff/SKILL.md` |
 | **自动开启新窗口** | ✅ 原生调用 `ConversationService/CreateConversation` | ✅ 新开终端运行 `claude --model ... --effort ...`（支持 `--headless`） | ✅ 新开终端运行 `codex --model ... -c model_reasoning_effort=...`（支持 `--headless`） |
@@ -51,7 +55,7 @@
   - > **实用建议（Antigravity）**：Antigravity 后台往往会在 **~150k–256k tokens** 区间触发自动静默压缩。如果想彻底抢跑后台压缩、避免关键约束被偷偷摘除，推荐在 **⚙️ 阈值设置** 中将预警阈值设为 **`128k`** —— 或在首次触发静默压缩雷达时直接点一下 **一键自适应下调按钮**！
 - **零延迟被动切窗与多终端精准识别（`v1.2.0`）**：
   - **Antigravity**：直接读取 `annotations/*.pbtxt` 的 `last_user_view_time`，即使只是点击切到另一个已有窗口（尚未发新消息），侧边栏也会自动同步到当前查看的窗口；内置缓存回放防护，避免宿主回放旧的 `aux-pane` 结果覆盖实时数据；切到刚新建的空白窗口时严格展示 `0 tokens`。
-  - **OpenAI Codex**：原生零依赖只读支持现代 Codex SQLite 存储（`state_5.sqlite` + `thread_history_1.sqlite`），并与 `sessions/*.jsonl` / `archived_sessions/*.jsonl` 融合去重；在 Node 18/20 无 `node:sqlite` 时自动优雅降级到 JSONL 扫描。
+  - **OpenAI Codex**：原生零依赖只读支持现代 Codex SQLite 存储（`state_5.sqlite` + `thread_history_1.sqlite`），并与 `sessions/*.jsonl` / `archived_sessions/*.jsonl` 融合去重；在 Node 20 无 `node:sqlite` 时自动优雅降级到 JSONL 扫描。
   - **Claude Code & Codex 多终端 `cwd` 匹配**：优先绑定 `CLAUDE_SESSION_ID` / `CODEX_THREAD_ID`；并发打开多个项目终端时按当前工作目录自动置顶匹配窗口（界面直观标识 `当前会话` / `同目录窗口` / `当前窗口` / `最新窗口`），同时保留其他目录会话供一键切换。
 - **零硬编码的动态模型选择器 + 联动推理强度**：
   - 严格隔离当前活跃 Harness 的模型列表，绝不把 Codex 模型混入 Antigravity（反之亦然）。
@@ -67,7 +71,7 @@
 
 ## 快速安装
 
-环境要求：**Node.js >= 18.0.0**（推荐 **Node.js 22+** 以启用内置零依赖 `node:sqlite` 只读支持现代 Codex 数据库；Node 18/20 自动无损降级到 JSONL 扫描）。
+环境要求：**Node.js >= 20.0.0**（推荐 **Node.js 22+** 以启用内置零依赖 `node:sqlite` 只读支持现代 Codex 数据库；Node 20 自动无损降级到 JSONL 扫描），以及 **Git**（方式二 `npx github:...` 与方式三 `git clone` 均需要本机已安装 Git）。自动支持自定义的 **`CODEX_HOME`** 与 **`CLAUDE_CONFIG_DIR`** 配置目录。
 
 ### 方式一 — 直接让 AI 帮你装（零终端命令，最适合新手）
 
@@ -79,7 +83,7 @@
 
 AI 会自动为你拉取、构建并安装到当前环境，无需自己折腾命令行。
 
-### 方式二 — 一行终端命令安装（无需 `git clone`）
+### 方式二 — 一行终端命令安装（需本机已装 Git）
 
 ```bash
 # 自动检测本机已安装的 Harness（Antigravity / Claude Code / Codex）并一键安装
@@ -92,7 +96,9 @@ npx --yes github:bayiwei64-dev/context-handoff --status
 npx --yes github:bayiwei64-dev/context-handoff --uninstall
 ```
 
-> **提示**：可附加 `--target antigravity`、`--target codex,claude-code` 或 `--target all` 指定安装目标；附加 `--dry-run` 可安全预览变更；卸载时加上 `--purge-data` 可同时清理本地历史交接记录与配置。
+> **注意**：首次冷启动 `npx` 需下载依赖并现场打包交互 UI，大约耗时 **1–2 分钟** —— 若终端输出短暂停顿属正常构建过程，请勿中断。如果你的 `.npmrc` 或企业策略启用了 `ignore-scripts=true`，请加上 `--ignore-scripts=false`（例如 `npx --yes --ignore-scripts=false github:bayiwei64-dev/context-handoff`）或使用下方方式三安装。
+>
+> **提示**：可附加 `--target antigravity`、`--target codex,claude-code` 或 `--target all` 指定安装目标；附加 `--dry-run` 可安全预览变更；卸载时加上 `--purge-data` 可同时清理本地历史交接记录与配置。自定义 `CODEX_HOME` 与 `CLAUDE_CONFIG_DIR` 路径会自动识别生效。
 
 ### 方式三 — 手动克隆 / 开发者安装
 
@@ -217,10 +223,13 @@ Context Handoff 的监测热路径与多窗口发现均经过专门优化：
 
 ```text
 context-handoff/
-├── plugin.json                 # Antigravity 插件清单 (v1.3.0)
+├── plugin.json                 # Antigravity 插件清单 (v1.3.1)
 ├── hooks.json                  # SessionStart + PreInvocation Hook 配置
 ├── mcp_config.json             # MCP Server 启动配置
-├── assets/logo.svg             # 插件图标
+├── assets/
+│   ├── logo.svg                # 插件图标
+│   ├── preview-card.svg        # README 交互卡片预览图
+│   └── social-preview.svg      # GitHub 社交分享预览横幅
 ├── lib/
 │   ├── harnesses.mjs           # 多 Harness 自动识别与缓存探测
 │   ├── models.mjs              # 按 Harness 严格隔离的动态模型与推理强度发现
@@ -245,7 +254,7 @@ context-handoff/
 npm run build
 npm test
 
-# 可选：模拟 Node 18/20 无 node:sqlite 与无 agy CLI 环境测试优雅降级
+# 可选：模拟 Node 20 无 node:sqlite 与无 agy CLI 环境测试优雅降级
 # Linux / macOS:
 CONTEXT_HANDOFF_DISABLE_AGY_CLI=1 CONTEXT_HANDOFF_DISABLE_SQLITE=1 npm test
 ```
@@ -264,9 +273,9 @@ GitHub Actions 会在 **Ubuntu** 与 **Windows** 上对 **Node 20**（验证无 
 </details>
 
 <details>
-<summary><strong>2. 如果本机是 Node.js 18 或 20（没有内置 <code>node:sqlite</code>），Codex 支持会报错吗？</strong></summary>
+<summary><strong>2. 如果本机是 Node.js 20（没有内置 <code>node:sqlite</code>），Codex 支持会报错吗？</strong></summary>
 
-完全不会。`node:sqlite` 采用零依赖按需延迟加载；在 Node 18/20 环境中会自动且静默地回退到扫描 `~/.codex/sessions/*.jsonl` 与 `archived_sessions/*.jsonl`，绝不会崩溃或要求编译原生模块。升级到 **Node.js 22+** 即可自动开启对 `state_5.sqlite` / `thread_history_1.sqlite` 的只读索引加速。
+完全不会。`node:sqlite` 采用零依赖按需延迟加载；在 Node 20 环境中会自动且静默地回退到扫描 `~/.codex/sessions/*.jsonl` 与 `archived_sessions/*.jsonl`，绝不会崩溃或要求编译原生模块。升级到 **Node.js 22+** 即可自动开启对 `state_5.sqlite` / `thread_history_1.sqlite` 的只读索引加速。
 </details>
 
 <details>
@@ -279,8 +288,8 @@ GitHub Actions 会在 **Ubuntu** 与 **Windows** 上对 **Node 20**（验证无 
 <summary><strong>4. 交接文档和配置文件保存在哪里？卸载会删除它们吗？</strong></summary>
 
 - **Antigravity**：`~/.gemini/antigravity/plugin_data/context-handoff/`
-- **OpenAI Codex**：`~/.codex/plugin-data/context-handoff/`
-- **Claude Code**：`~/.claude/plugin-data/context-handoff/`
+- **OpenAI Codex**：`${CODEX_HOME:-~/.codex}/plugin-data/context-handoff/`（自动支持 `CODEX_HOME`）
+- **Claude Code**：`${CLAUDE_CONFIG_DIR:-~/.claude}/plugin-data/context-handoff/`（自动支持 `CLAUDE_CONFIG_DIR`）
 - 如开启 `saveWorkspaceCopy`，还会在工作区写入 `.context-handoff/HANDOFF.md`。
 
 运行 `node install.mjs --uninstall` 默认**保留**你的历史交接文档与配置；只有显式加上 `--purge-data` 时才会一并清理。

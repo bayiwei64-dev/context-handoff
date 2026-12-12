@@ -40,27 +40,143 @@ function parseArgs(argv) {
   return args;
 }
 
-function commandExists(cmd) {
-  const probe = process.platform === 'win32' ? 'where' : 'which';
-  return spawnSync(probe, [cmd], { stdio: 'ignore', windowsHide: true }).status === 0;
+const WIN_CMD_META_RE = /([()[\]%!^"`<>&|;, *?])/g;
+const WIN_ARG_NEEDS_QUOTE_RE = /[\s"()[\]%!^`<>&|;, *?]/;
+const WIN_BATCH_EXT_RE = /\.(cmd|bat)$/i;
+const WIN_EXEC_EXTS = ['.com', '.exe', '.bat', '.cmd'];
+
+function escapeWinCmdCommand(cmd) {
+  return String(cmd).replace(WIN_CMD_META_RE, '^$1');
 }
 
-function runCommand(cmd, args, opts = {}) {
+function quoteWinCmdArg(arg) {
+  const s = String(arg);
+  if (!s) return '""';
+  if (!WIN_ARG_NEEDS_QUOTE_RE.test(s)) return s;
+  const escaped = s
+    .replace(/(\\*)"/g, '$1$1\\"')
+    .replace(/(\\*)$/, '$1$1');
+  return `"${escaped}"`;
+}
+
+function isFileSync(p) {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function getWindowsExecExts() {
+  const raw = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD';
+  const ordered = [];
+  for (const part of raw.split(';')) {
+    const ext = part.trim().toLowerCase();
+    if (WIN_EXEC_EXTS.includes(ext) && !ordered.includes(ext)) {
+      ordered.push(ext);
+    }
+  }
+  for (const ext of WIN_EXEC_EXTS) {
+    if (!ordered.includes(ext)) ordered.push(ext);
+  }
+  return ordered;
+}
+
+function resolveWindowsCommand(cmd) {
+  const raw = String(cmd || '').trim();
+  if (!raw) return null;
+
+  const exts = getWindowsExecExts();
+  const lower = raw.toLowerCase();
+  const hasKnownExt = exts.some((ext) => lower.endsWith(ext));
+
+  if (/[\\/:]/.test(raw)) {
+    if (hasKnownExt && isFileSync(raw)) return raw;
+    for (const ext of exts) {
+      if (isFileSync(`${raw}${ext}`)) return `${raw}${ext}`;
+    }
+    return isFileSync(raw) ? raw : null;
+  }
+
+  const pathEnv = process.env.PATH || process.env.Path || '';
+  const dirs = pathEnv
+    .split(path.delimiter)
+    .map((d) => d.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean);
+
+  for (const dir of dirs) {
+    if (hasKnownExt) {
+      const exact = path.join(dir, raw);
+      if (isFileSync(exact)) return exact;
+      continue;
+    }
+    for (const ext of exts) {
+      const candidate = path.join(dir, `${raw}${ext}`);
+      if (isFileSync(candidate)) return candidate;
+    }
+  }
+
+  return null;
+}
+
+function commandExists(cmd) {
+  if (process.platform === 'win32') {
+    return Boolean(resolveWindowsCommand(cmd));
+  }
+  return spawnSync('which', [cmd], { stdio: 'ignore', windowsHide: true }).status === 0;
+}
+
+function runCommand(cmd, args = [], opts = {}) {
+  if (process.platform === 'win32') {
+    const resolved = resolveWindowsCommand(cmd) || cmd;
+    if (WIN_BATCH_EXT_RE.test(resolved)) {
+      const comspec = process.env.ComSpec || 'cmd.exe';
+      const cmdLine = [
+        escapeWinCmdCommand(resolved),
+        ...args.map(quoteWinCmdArg),
+      ].join(' ');
+      return spawnSync(comspec, ['/d', '/s', '/c', `"${cmdLine}"`], {
+        windowsHide: true,
+        windowsVerbatimArguments: true,
+        ...opts,
+      });
+    }
+    return spawnSync(resolved, args, {
+      windowsHide: true,
+      ...opts,
+    });
+  }
   return spawnSync(cmd, args, {
     windowsHide: true,
     ...opts,
   });
 }
 
+function formatCommandFailure(res) {
+  if (res?.error?.message) return ` (${res.error.message})`;
+  if (typeof res?.status === 'number') return ` (exit code ${res.status})`;
+  if (res?.signal) return ` (signal ${res.signal})`;
+  return '';
+}
+
 function runNpm(args, cwd) {
-  if (process.platform === 'win32') {
-    return spawnSync('cmd.exe', ['/d', '/s', '/c', `npm ${args.join(' ')}`], {
-      cwd,
-      stdio: 'inherit',
-      windowsHide: true,
-    });
-  }
-  return spawnSync('npm', args, { cwd, stdio: 'inherit', windowsHide: true });
+  return runCommand('npm', args, { cwd, stdio: 'inherit' });
+}
+
+function canBuildUiLocally() {
+  const hasUiSource =
+    fs.existsSync(path.join(__dirname, 'ui', 'index.html')) &&
+    fs.existsSync(path.join(__dirname, 'vite.config.js'));
+  if (!hasUiSource) return false;
+  const localVitePkg = path.join(__dirname, 'node_modules', 'vite', 'package.json');
+  if (fs.existsSync(localVitePkg)) return true;
+  const localViteBin = path.join(
+    __dirname,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'vite.cmd' : 'vite',
+  );
+  return fs.existsSync(localViteBin);
 }
 
 function getAntigravityPaths() {
@@ -72,7 +188,7 @@ function getAntigravityPaths() {
 }
 
 function getCodexPaths() {
-  const codexHome = process.env.CODEX_HOME || path.join(home, '.codex');
+  const codexHome = (process.env.CODEX_HOME || '').trim() || path.join(home, '.codex');
   return {
     codexHome,
     runtimeDir: path.join(codexHome, 'context-handoff'),
@@ -83,7 +199,7 @@ function getCodexPaths() {
 }
 
 function getClaudePaths() {
-  const claudeHome = process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
+  const claudeHome = (process.env.CLAUDE_CONFIG_DIR || '').trim() || path.join(home, '.claude');
   return {
     claudeHome,
     runtimeDir: path.join(claudeHome, 'context-handoff'),
@@ -191,7 +307,9 @@ function copyRuntimeBundle(targetDir, { dryRun }) {
     targetDir,
   );
   if (npmInstall.status !== 0) {
-    throw new Error(`Failed to install runtime dependencies in ${targetDir}`);
+    throw new Error(
+      `Failed to install runtime dependencies in ${targetDir}${formatCommandFailure(npmInstall)}`,
+    );
   }
 }
 
@@ -281,10 +399,12 @@ function installCodex({ dryRun }) {
     if (addRes.status === 0) {
       console.log('[Codex] Registered MCP server "context_handoff" via `codex mcp add`.');
     } else {
-      console.warn('[Codex] `codex mcp add` exited non-zero; you can add it manually in ~/.codex/config.toml.');
+      console.warn(
+        `[Codex] \`codex mcp add\` failed${formatCommandFailure(addRes)}; you can add it manually in ${paths.configToml}.`,
+      );
     }
   } else {
-    console.log('[Codex] `codex` CLI not found in PATH. Add this to ~/.codex/config.toml:');
+    console.log(`[Codex] \`codex\` CLI not found in PATH. Add this to ${paths.configToml}:`);
     console.log(
       `\n[mcp_servers.context_handoff]\ncommand = "node"\nargs = [${JSON.stringify(serverScript)}, "--harness", "codex", "--data-dir", ${JSON.stringify(paths.dataDir)}, "--plugin-root", ${JSON.stringify(paths.runtimeDir)}]\n`,
     );
@@ -300,11 +420,13 @@ function uninstallCodex({ dryRun, purgeData }) {
       console.log('  [dry-run] Would run: codex mcp remove context_handoff');
     } else {
       const rmRes = runCommand('codex', ['mcp', 'remove', 'context_handoff'], { stdio: 'ignore' });
-      console.log(
-        rmRes.status === 0
-          ? '  Removed MCP server "context_handoff" via `codex mcp remove`.'
-          : '  MCP server "context_handoff" not registered or already removed.',
-      );
+      if (rmRes.status === 0) {
+        console.log('  Removed MCP server "context_handoff" via `codex mcp remove`.');
+      } else if (rmRes.error) {
+        console.warn(`  Warning: failed to invoke \`codex mcp remove\`${formatCommandFailure(rmRes)}.`);
+      } else {
+        console.log('  MCP server "context_handoff" not registered or already removed.');
+      }
     }
   } else if (fs.existsSync(paths.configToml)) {
     const content = fs.readFileSync(paths.configToml, 'utf8');
@@ -496,6 +618,8 @@ function installClaudeCode({ dryRun }) {
 
   upsertClaudeHook(paths.settingsPath, hookCmd, { dryRun: false });
 
+  const manualClaudeCmd = `claude mcp add --scope user context-handoff -- node "${serverScript}" --harness claude-code --data-dir "${paths.dataDir}" --plugin-root "${paths.runtimeDir}"`;
+
   if (commandExists('claude')) {
     runCommand('claude', ['mcp', 'remove', '--scope', 'user', 'context-handoff'], { stdio: 'ignore' });
     const addRes = runCommand(
@@ -521,10 +645,14 @@ function installClaudeCode({ dryRun }) {
     if (addRes.status === 0) {
       console.log('[Claude Code] Registered MCP server "context-handoff" via `claude mcp add`.');
     } else {
-      console.warn('[Claude Code] `claude mcp add` exited non-zero; check `claude mcp list`.');
+      console.warn(
+        `[Claude Code] \`claude mcp add\` failed${formatCommandFailure(addRes)}; check \`claude mcp list\` or run manually:`,
+      );
+      console.warn(`\n  ${manualClaudeCmd}\n`);
     }
   } else {
-    console.log('[Claude Code] `claude` CLI not found in PATH; MCP server can be added via `claude mcp add`.');
+    console.log('[Claude Code] `claude` CLI not found in PATH. Register the MCP server manually by running:');
+    console.log(`\n  ${manualClaudeCmd}\n`);
   }
 }
 
@@ -541,11 +669,13 @@ function uninstallClaudeCode({ dryRun, purgeData }) {
       const rmRes = runCommand('claude', ['mcp', 'remove', '--scope', 'user', 'context-handoff'], {
         stdio: 'ignore',
       });
-      console.log(
-        rmRes.status === 0
-          ? '  Removed MCP server "context-handoff" via `claude mcp remove`.'
-          : '  MCP server "context-handoff" not registered or already removed.',
-      );
+      if (rmRes.status === 0) {
+        console.log('  Removed MCP server "context-handoff" via `claude mcp remove`.');
+      } else if (rmRes.error) {
+        console.warn(`  Warning: failed to invoke \`claude mcp remove\`${formatCommandFailure(rmRes)}.`);
+      } else {
+        console.log('  MCP server "context-handoff" not registered or already removed.');
+      }
     }
   }
 
@@ -733,10 +863,25 @@ function main() {
 
   const uiDistFile = path.join(__dirname, 'ui', 'dist', 'index.html');
   if (!fs.existsSync(uiDistFile) && !args.dryRun) {
+    if (!canBuildUiLocally()) {
+      console.error(
+        '\n[Context Handoff] Prebuilt UI bundle (ui/dist/index.html) is missing, and local Vite build files are not present.',
+      );
+      console.error(
+        'This usually happens when npm skipped the `prepare` UI build because `ignore-scripts=true` is enabled in your npm configuration (.npmrc or NPM_CONFIG_IGNORE_SCRIPTS).',
+      );
+      console.error('\nRun one of the following commands instead:');
+      console.error('  1) Allow scripts for this npx install:');
+      console.error('     npx --yes --ignore-scripts=false github:bayiwei64-dev/context-handoff');
+      console.error('  2) Or use Option 3 (manual git clone + build):');
+      console.error('     git clone https://github.com/bayiwei64-dev/context-handoff.git');
+      console.error('     cd context-handoff && npm install && npm run build && node install.mjs\n');
+      process.exit(1);
+    }
     console.log('UI bundle not found — building UI first...');
     const build = runNpm(['run', 'build:ui'], __dirname);
     if (build.status !== 0) {
-      console.error('UI build failed.');
+      console.error(`UI build failed${formatCommandFailure(build)}.`);
       process.exit(1);
     }
   }
@@ -746,6 +891,14 @@ function main() {
     'Detected harnesses on this machine:',
     installed.length ? installed.map((h) => h.id).join(', ') : '(none detected, defaulting to antigravity)',
   );
+  if (args.target === 'auto' && installed.length === 0) {
+    console.log(
+      'Note: No Antigravity, Claude Code, or OpenAI Codex installation was detected, so `--target auto` defaulted to Antigravity.',
+    );
+    console.log(
+      '      If you use Claude Code or Codex instead, re-run with `--target claude-code`, `--target codex`, or `--target all`.',
+    );
+  }
 
   const installedTargets = [];
   for (const t of targets) {

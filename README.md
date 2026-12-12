@@ -4,12 +4,16 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-**Cross-harness AI context rot monitor, threshold alert, and one-click lossless handoff plugin** — built natively for **Antigravity**, **OpenAI Codex**, and **Claude Code**.
+**Stop Context Rot & catch hidden silent compaction before it breaks your flow.** Real-time exact token monitor, Silent Compaction Radar, and one-click structured `HANDOFF.md` + fresh window launcher — built natively for **Antigravity**, **OpenAI Codex**, and **Claude Code**.
 
 [![CI](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/bayiwei64-dev/context-handoff/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-v1.3.0-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.3.0)
-[![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](#quick-start)
+[![Version](https://img.shields.io/badge/version-v1.3.1-indigo)](https://github.com/bayiwei64-dev/context-handoff/releases/tag/v1.3.1)
+[![Node](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen)](#quick-start)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+<br />
+
+![Context Handoff Interactive Card](./assets/preview-card.svg)
 
 </div>
 
@@ -34,7 +38,7 @@ When an AI coding session stretches across dozens of turns and grows past **256k
 | --- | --- | --- | --- |
 | **Automatic Context Monitor Hook** | ✅ Native `SessionStart` + `PreInvocation` hooks | ✅ `UserPromptSubmit` hook (safely merged into `~/.claude/settings.json` with automatic `.bak` backup) | ⚙️ MCP + Skill + live read-only SQLite/JSONL inspection (Codex CLI hooks require persistent trust and lack a stable standalone config CLI, so the installer **deliberately does not write** `~/.codex/hooks.json`) |
 | **Exact Token Parsing** | ✅ `input_tokens + cache_read_tokens + output_tokens` (skips 0-token aborted rows; auto-resets alert state after compaction drops) | ✅ `input_tokens + cache_creation + cache_read + output_tokens` | ✅ Prioritizes exact per-turn `last_token_usage` + `model_context_window` from `.jsonl` / SQLite (**never misuses** cumulative `total_token_usage` or `threads.tokens_used`); post-compaction `thread_items` byte estimates are explicitly labeled `estimated` |
-| **Session Store Discovery** | ✅ `~/.gemini/antigravity*/brain/*` + `annotations/*.pbtxt` | ✅ `~/.claude/projects/**/*.jsonl` | ✅ **Zero-dep read-only SQLite** (`~/.codex/state_5.sqlite` + `thread_history_1.sqlite` via built-in `node:sqlite` on Node 22+, `{ readOnly: true }`) + `sessions/*.jsonl` / `archived_sessions/*.jsonl` (auto-falls back to JSONL on Node 18/20) |
+| **Session Store Discovery** | ✅ `~/.gemini/antigravity*/brain/*` + `annotations/*.pbtxt` | ✅ `~/.claude/projects/**/*.jsonl` (honors `CLAUDE_CONFIG_DIR`) | ✅ **Zero-dep read-only SQLite** (`~/.codex/state_5.sqlite` + `thread_history_1.sqlite` via built-in `node:sqlite` on Node 22+, `{ readOnly: true }`) + `sessions/*.jsonl` / `archived_sessions/*.jsonl` (auto-falls back to JSONL on Node 20; honors `CODEX_HOME`) |
 | **Multi-Window Focus & Switching** | ✅ Reads `annotations/*.pbtxt` `last_user_view_time` for **instant passive tab-click syncing** + stale `aux-pane` cache replay guard + strict `0 tokens` for brand-new blank tabs + header conversation switcher | ✅ Honors `CLAUDE_SESSION_ID` first, then prioritizes sessions matching active project `cwd` while keeping other active directories selectable in the switcher | ✅ Honors `CODEX_THREAD_ID` first, then prioritizes threads matching active project `cwd` (normalizing Windows `\\?\` extended paths) and auto-filters background subagent threads |
 | **User Interface** | ✅ Native **MCP App interactive card** (inline card + side pane + full panel) | ✅ MCP tools + `/handoff` slash command | ✅ MCP tools + `~/.codex/skills/context-handoff/SKILL.md` |
 | **Fresh Window Spawning** | ✅ Native `ConversationService/CreateConversation` | ✅ Opens a new terminal running `claude --model ... --effort ...` (supports `--headless`) | ✅ Opens a new terminal running `codex --model ... -c model_reasoning_effort=...` (supports `--headless`) |
@@ -51,7 +55,7 @@ When an AI coding session stretches across dozens of turns and grows past **256k
   - > **Pro Tip (Antigravity)**: Antigravity's backend may trigger automatic compaction around **~150k–256k tokens** depending on the model and session. To beat silent compaction proactively, set your threshold to **`128k`** in **⚙️ Settings** — or simply click the **1-click adaptive pre-emptive button** the first time the Silent Compaction Radar fires!
 - **Zero-Latency Passive Window Switching & Multi-Terminal Awareness (`v1.2.0`)**:
   - **Antigravity**: Reads `last_user_view_time` from `annotations/*.pbtxt` so simply clicking another open tab syncs the side pane immediately — even before you send a message. Includes a replay guard preventing stale `aux-pane` cached results from overwriting fresh live data, and strictly reports `0 tokens` for newly opened blank conversations.
-  - **OpenAI Codex**: Native zero-dependency read-only support for modern Codex SQLite storage (`state_5.sqlite` + `thread_history_1.sqlite`), seamlessly merged and deduplicated with `sessions/*.jsonl` and `archived_sessions/*.jsonl`. Gracefully falls back to JSONL scanning on Node 18/20 without native addons.
+  - **OpenAI Codex**: Native zero-dependency read-only support for modern Codex SQLite storage (`state_5.sqlite` + `thread_history_1.sqlite`), seamlessly merged and deduplicated with `sessions/*.jsonl` and `archived_sessions/*.jsonl`. Gracefully falls back to JSONL scanning on Node 20 without native addons.
   - **Claude Code & Codex `cwd` Matching**: Binds to `CLAUDE_SESSION_ID` / `CODEX_THREAD_ID` when present, or automatically ranks concurrent terminals by active project `cwd` (labeling focus source clearly as `env`, `cwd-match`, `user-view`, or `activity`) while keeping sessions from other projects accessible in the switcher.
 - **Zero-Hardcoding Dynamic Model Picker + Linked Reasoning Effort**:
   - Strictly isolates models per active harness — Codex models never bleed into Antigravity (and vice versa).
@@ -67,7 +71,7 @@ When an AI coding session stretches across dozens of turns and grows past **256k
 
 ## Quick Start
 
-**Requirements**: **Node.js >= 18.0.0** (**Node.js 22+** recommended to enable built-in zero-dependency `node:sqlite` read-only queries for modern Codex databases; Node 18/20 automatically falls back to JSONL scanning).
+**Requirements**: **Node.js >= 20.0.0** (**Node.js 22+** recommended to enable built-in zero-dependency `node:sqlite` read-only queries for modern Codex databases; Node 20 automatically falls back to JSONL scanning) and **Git** (required for Option 2 `npx github:...` and Option 3 `git clone`). Custom **`CODEX_HOME`** and **`CLAUDE_CONFIG_DIR`** paths are detected and honored automatically.
 
 ### Option 1 — Ask Your AI (Zero Terminal, Best for Beginners)
 
@@ -79,7 +83,7 @@ Install the context-handoff plugin for me from https://github.com/bayiwei64-dev/
 
 Your AI assistant will automatically download, build, and install the plugin for your active tool.
 
-### Option 2 — One-Line Terminal Install (No Git Clone Needed)
+### Option 2 — One-Line Terminal Install (Requires Git)
 
 ```bash
 # Auto-detect installed harnesses (Antigravity / Claude Code / Codex) and install
@@ -92,7 +96,9 @@ npx --yes github:bayiwei64-dev/context-handoff --status
 npx --yes github:bayiwei64-dev/context-handoff --uninstall
 ```
 
-> **Tip**: Pass `--target antigravity`, `--target codex,claude-code`, or `--target all` to install for specific tools, `--dry-run` to preview changes safely, or `--uninstall --purge-data` for a full cleanup including saved handoff history.
+> **Note**: First-time cold `npx` takes **~1–2 minutes** to download dependencies and bundle the interactive UI — don't panic if terminal output pauses briefly while building. If you have `ignore-scripts=true` in `.npmrc` (or an enterprise npm policy), run with `--ignore-scripts=false` (e.g., `npx --yes --ignore-scripts=false github:bayiwei64-dev/context-handoff`) or use Option 3 below.
+>
+> **Tip**: Pass `--target antigravity`, `--target codex,claude-code`, or `--target all` to install for specific tools, `--dry-run` to preview changes safely, or `--uninstall --purge-data` for a full cleanup including saved handoff history. Custom `CODEX_HOME` and `CLAUDE_CONFIG_DIR` directories are automatically supported.
 
 ### Option 3 — Manual / Developer Install
 
@@ -217,10 +223,13 @@ Both the synchronous hook hot path and multi-window discovery are benchmarked ag
 
 ```text
 context-handoff/
-├── plugin.json                 # Antigravity plugin manifest (v1.3.0)
+├── plugin.json                 # Antigravity plugin manifest (v1.3.1)
 ├── hooks.json                  # SessionStart + PreInvocation hook definitions
 ├── mcp_config.json             # MCP Server launch configuration
-├── assets/logo.svg             # Plugin icon
+├── assets/
+│   ├── logo.svg                # Plugin icon
+│   ├── preview-card.svg        # README interactive card preview
+│   └── social-preview.svg      # GitHub social preview banner
 ├── lib/
 │   ├── harnesses.mjs           # Multi-harness detection & cached probes
 │   ├── models.mjs              # Harness-isolated dynamic model & reasoning discovery
@@ -245,7 +254,7 @@ context-handoff/
 npm run build
 npm test
 
-# Optional: simulate Node 18/20 without node:sqlite and without agy CLI
+# Optional: simulate Node 20 without node:sqlite and without agy CLI
 CONTEXT_HANDOFF_DISABLE_AGY_CLI=1 CONTEXT_HANDOFF_DISABLE_SQLITE=1 npm test
 ```
 
@@ -263,9 +272,9 @@ GitHub Actions automatically runs across **Ubuntu** and **Windows** on both **No
 </details>
 
 <details>
-<summary><strong>2. Will Codex support fail on Node.js 18 or 20 (where built-in <code>node:sqlite</code> is unavailable)?</strong></summary>
+<summary><strong>2. Will Codex support fail on Node.js 20 (where built-in <code>node:sqlite</code> is unavailable)?</strong></summary>
 
-No. `node:sqlite` is lazy-loaded with zero native dependencies. On Node 18/20 it silently falls back to scanning `~/.codex/sessions/*.jsonl` and `archived_sessions/*.jsonl` without crashing or requiring compilation. Upgrading to **Node.js 22+** automatically unlocks read-only indexed support for `state_5.sqlite` and `thread_history_1.sqlite`.
+No. `node:sqlite` is lazy-loaded with zero native dependencies. On Node 20 it silently falls back to scanning `~/.codex/sessions/*.jsonl` and `archived_sessions/*.jsonl` without crashing or requiring compilation. Upgrading to **Node.js 22+** automatically unlocks read-only indexed support for `state_5.sqlite` and `thread_history_1.sqlite`.
 </details>
 
 <details>
@@ -278,8 +287,8 @@ To keep the side pane opening in milliseconds, discovered models are cached loca
 <summary><strong>4. Where are handoff documents and settings stored, and does uninstall delete them?</strong></summary>
 
 - **Antigravity**: `~/.gemini/antigravity/plugin_data/context-handoff/`
-- **OpenAI Codex**: `~/.codex/plugin-data/context-handoff/`
-- **Claude Code**: `~/.claude/plugin-data/context-handoff/`
+- **OpenAI Codex**: `${CODEX_HOME:-~/.codex}/plugin-data/context-handoff/` (`CODEX_HOME` is supported automatically)
+- **Claude Code**: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugin-data/context-handoff/` (`CLAUDE_CONFIG_DIR` is supported automatically)
 - When `saveWorkspaceCopy` is enabled, a copy is also saved to `<workspace>/.context-handoff/HANDOFF.md`.
 
 `node install.mjs --uninstall` **preserves** your handoff history and configuration by default; pass `--purge-data` explicitly if you want them removed.

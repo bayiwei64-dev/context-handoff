@@ -1,6 +1,6 @@
 {
   "name": "context-handoff",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Monitor AI conversation context length, prompt with an interactive handoff card when crossing a threshold, generate a structured handoff document, and seamlessly spawn a fresh conversation window to continue the task.",
   "type": "module",
   "bin": {
@@ -11,7 +11,9 @@
     "plugin.json",
     "hooks.json",
     "mcp_config.json",
+    "package-lock.json",
     "assets/",
+    "assets/preview-card.svg",
     "lib/",
     "rules/",
     "scripts/",
@@ -24,7 +26,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
   "scripts": {
     "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('ui/dist/index.html')){let v=false;try{require.resolve('vite/package.json');v=true}catch{}if(v)cp.execSync('npm run build:ui',{stdio:'inherit'})}\"",

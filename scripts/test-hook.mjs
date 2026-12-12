@@ -2009,7 +2009,7 @@ try {
           const init = await call(1, 'initialize', {
             protocolVersion: '2024-11-05',
             capabilities: {},
-            clientInfo: { name: 'test-hook', version: '1.3.0' },
+            clientInfo: { name: 'test-hook', version: '1.3.1' },
           });
           child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
           const res = await call(2, 'tools/call', { name: 'show_handoff_prompt', arguments: {} });
@@ -2020,7 +2020,7 @@ try {
       };
 
       const cwdProbe = await runMcpProbe(dirB, { CODEX_THREAD_ID: '' });
-      assert(cwdProbe.serverInfo?.version === '1.3.0', `Expected MCP server v1.3.0, got ${cwdProbe.serverInfo?.version}`);
+      assert(cwdProbe.serverInfo?.version === '1.3.1', `Expected MCP server v1.3.1, got ${cwdProbe.serverInfo?.version}`);
       assert(
         cwdProbe.dashboard?.conversationId === idB &&
           cwdProbe.dashboard?.focusSource === 'cwd-match' &&
@@ -2038,7 +2038,7 @@ try {
       );
     }
 
-    console.log('[PASS] Claude Code & Codex cwd-aware window matching (dirB beats 10s-newer dirA, both listed) & MCP focusSource (cwd-match/env, v1.3.0) verified.');
+    console.log('[PASS] Claude Code & Codex cwd-aware window matching (dirB beats 10s-newer dirA, both listed) & MCP focusSource (cwd-match/env, v1.3.1) verified.');
   }
 
   // =========================================================================
@@ -2451,9 +2451,9 @@ try {
         const init = await callRpc(1, 'initialize', {
           protocolVersion: '2024-11-05',
           capabilities: {},
-          clientInfo: { name: 'test-hook', version: '1.3.0' },
+          clientInfo: { name: 'test-hook', version: '1.3.1' },
         });
-        assert(init.result?.serverInfo?.version === '1.3.0', `Expected MCP server v1.3.0, got ${init.result?.serverInfo?.version}`);
+        assert(init.result?.serverInfo?.version === '1.3.1', `Expected MCP server v1.3.1, got ${init.result?.serverInfo?.version}`);
         mcpChild.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
 
         // 1) show_handoff_prompt with triggerReason: silent_compaction_detected returns formatted silentCompaction payload
@@ -2508,6 +2508,297 @@ try {
     }
 
     console.log('[PASS] Silent Compaction Radar (172k->114k drop, 136k suggestion, /rewind & /compact & small/short guards, anti-spam, compact_boundary, toggle-off, MCP show & dismiss) verified.');
+  }
+
+  // =========================================================================
+  // 12. v1.3.1 Installation Hardening, Custom Homes, LF & SVG Regression Tests
+  // =========================================================================
+  {
+    // 12a. P0 Windows .cmd shim (and POSIX PATH shim) execution for install & --uninstall
+    {
+      const shimRoot = path.join(tmpDir, 'shim-test');
+      const fakeBin = path.join(shimRoot, 'bin dir');
+      const fakeHome = path.join(shimRoot, 'home dir');
+      const fakeClaudeDir = path.join(fakeHome, 'custom claude config');
+      const logHelper = path.join(shimRoot, 'log-args.mjs');
+      const claudeLog = path.join(shimRoot, 'claude-calls.jsonl');
+      const npmLog = path.join(shimRoot, 'npm-calls.jsonl');
+      fs.mkdirSync(fakeBin, { recursive: true });
+      fs.mkdirSync(fakeClaudeDir, { recursive: true });
+
+      fs.writeFileSync(
+        logHelper,
+        [
+          "import fs from 'node:fs';",
+          'const logFile = process.argv[2];',
+          'const args = process.argv.slice(3);',
+          "fs.appendFileSync(logFile, JSON.stringify(args) + '\\n', 'utf8');",
+        ].join('\n'),
+        'utf8',
+      );
+
+      if (process.platform === 'win32') {
+        fs.writeFileSync(
+          path.join(fakeBin, 'claude.cmd'),
+          `@echo off\r\n"${process.execPath}" "${logHelper}" "${claudeLog}" %*\r\n`,
+          'utf8',
+        );
+        fs.writeFileSync(
+          path.join(fakeBin, 'npm.cmd'),
+          `@echo off\r\n"${process.execPath}" "${logHelper}" "${npmLog}" %*\r\n`,
+          'utf8',
+        );
+      } else {
+        const claudeSh = path.join(fakeBin, 'claude');
+        const npmSh = path.join(fakeBin, 'npm');
+        fs.writeFileSync(
+          claudeSh,
+          `#!/bin/sh\nexec "${process.execPath}" "${logHelper}" "${claudeLog}" "$@"\n`,
+          'utf8',
+        );
+        fs.writeFileSync(
+          npmSh,
+          `#!/bin/sh\nexec "${process.execPath}" "${logHelper}" "${npmLog}" "$@"\n`,
+          'utf8',
+        );
+        fs.chmodSync(claudeSh, 0o755);
+        fs.chmodSync(npmSh, 0o755);
+      }
+
+      const shimEnv = {
+        ...process.env,
+        USERPROFILE: fakeHome,
+        HOME: fakeHome,
+        CLAUDE_CONFIG_DIR: fakeClaudeDir,
+        PATH: `${fakeBin}${path.delimiter}${process.env.PATH || ''}`,
+      };
+      if (process.platform === 'win32') {
+        shimEnv.Path = shimEnv.PATH;
+      }
+
+      const installRun = spawnSync(
+        process.execPath,
+        [path.join(rootDir, 'install.mjs'), '--target', 'claude-code'],
+        { encoding: 'utf8', env: shimEnv },
+      );
+      assert(
+        installRun.status === 0,
+        `install.mjs --target claude-code with shim failed (${installRun.status}): ${installRun.stdout}\n${installRun.stderr}`,
+      );
+      assert(
+        fs.existsSync(claudeLog),
+        `Fake claude shim was never executed during install! stdout:\n${installRun.stdout}\nstderr:\n${installRun.stderr}`,
+      );
+      const installCalls = fs
+        .readFileSync(claudeLog, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      const addCall = installCalls.find(
+        (argv) =>
+          argv[0] === 'mcp' &&
+          argv[1] === 'add' &&
+          argv[2] === '--scope' &&
+          argv[3] === 'user' &&
+          argv[4] === 'context-handoff',
+      );
+      const expectedRuntimeDir = path.join(fakeClaudeDir, 'context-handoff');
+      const expectedServerScript = path.join(expectedRuntimeDir, 'server', 'mcp-server.mjs');
+      const expectedDataDir = path.join(fakeClaudeDir, 'plugin-data', 'context-handoff');
+      assert(
+        Boolean(addCall) &&
+          addCall.includes(expectedServerScript) &&
+          addCall.includes(expectedDataDir) &&
+          addCall.includes(expectedRuntimeDir),
+        `Expected claude shim to receive mcp add with exact paths (spaces preserved), got: ${JSON.stringify(installCalls)}`,
+      );
+      assert(
+        installRun.stdout.includes('Registered MCP server "context-handoff" via `claude mcp add`'),
+        `Expected confirmation of claude mcp add success in stdout: ${installRun.stdout}`,
+      );
+
+      // Clear log and verify --uninstall executes claude.cmd mcp remove
+      fs.unlinkSync(claudeLog);
+      const uninstallRun = spawnSync(
+        process.execPath,
+        [path.join(rootDir, 'install.mjs'), '--uninstall', '--target', 'claude-code'],
+        { encoding: 'utf8', env: shimEnv },
+      );
+      assert(
+        uninstallRun.status === 0,
+        `install.mjs --uninstall --target claude-code failed (${uninstallRun.status}): ${uninstallRun.stdout}\n${uninstallRun.stderr}`,
+      );
+      assert(
+        fs.existsSync(claudeLog),
+        `Fake claude shim was never executed during --uninstall! stdout:\n${uninstallRun.stdout}\nstderr:\n${uninstallRun.stderr}`,
+      );
+      const uninstallCalls = fs
+        .readFileSync(claudeLog, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      const removeCall = uninstallCalls.find(
+        (argv) =>
+          argv[0] === 'mcp' &&
+          argv[1] === 'remove' &&
+          argv[2] === '--scope' &&
+          argv[3] === 'user' &&
+          argv[4] === 'context-handoff',
+      );
+      assert(
+        Boolean(removeCall),
+        `Expected claude shim to receive mcp remove --scope user context-handoff on uninstall, got: ${JSON.stringify(uninstallCalls)}`,
+      );
+    }
+
+    // 12b. P1 CODEX_HOME & CLAUDE_CONFIG_DIR custom directory detection
+    {
+      const customRoot = path.join(tmpDir, 'custom-homes');
+      const emptyHome = path.join(customRoot, 'empty-home');
+      const customCodex = path.join(customRoot, 'my codex home');
+      const customClaude = path.join(customRoot, 'my claude dir');
+      fs.mkdirSync(emptyHome, { recursive: true });
+      fs.mkdirSync(path.join(customCodex, 'skills', 'context-handoff'), { recursive: true });
+      fs.writeFileSync(path.join(customCodex, 'skills', 'context-handoff', 'SKILL.md'), '# skill\n', 'utf8');
+      fs.mkdirSync(path.join(customClaude, 'commands'), { recursive: true });
+      fs.writeFileSync(path.join(customClaude, 'commands', 'handoff.md'), '# handoff\n', 'utf8');
+
+      const envBase = {
+        USERPROFILE: emptyHome,
+        HOME: emptyHome,
+        PATH: '',
+        Path: '',
+      };
+
+      withEnv(
+        {
+          ...envBase,
+          CODEX_HOME: customCodex,
+          CLAUDE_CONFIG_DIR: customClaude,
+        },
+        () => {
+          const detected = detectInstalledHarnesses({ force: true });
+          const cx = detected.find((h) => h.id === 'codex');
+          const cc = detected.find((h) => h.id === 'claude-code');
+          assert(
+            cx && cx.configDir === customCodex && cx.installedPlugin === true,
+            `detectInstalledHarnesses must detect CODEX_HOME=${customCodex}: ${JSON.stringify(detected)}`,
+          );
+          assert(
+            cc && cc.configDir === customClaude && cc.installedPlugin === true,
+            `detectInstalledHarnesses must detect CLAUDE_CONFIG_DIR=${customClaude}: ${JSON.stringify(detected)}`,
+          );
+        },
+      );
+
+      withEnv(
+        {
+          ...envBase,
+          CODEX_HOME: path.join(customRoot, 'nonexistent-codex'),
+          CLAUDE_CONFIG_DIR: path.join(customRoot, 'nonexistent-claude'),
+        },
+        () => {
+          const detectedNone = detectInstalledHarnesses({ force: true });
+          assert(
+            !detectedNone.some((h) => h.id === 'codex') && !detectedNone.some((h) => h.id === 'claude-code'),
+            `Nonexistent CODEX_HOME/CLAUDE_CONFIG_DIR with empty PATH must not falsely detect harnesses: ${JSON.stringify(detectedNone)}`,
+          );
+        },
+      );
+      // Refresh cache back to real environment
+      detectInstalledHarnesses({ force: true });
+    }
+
+    // 12c. P1 ignore-scripts=true packaged copy (no ui/dist/index.html, no vite) exits 1 with clear actionable error
+    {
+      const pkgDir = path.join(tmpDir, 'pkg-ignore-scripts');
+      const pkgHome = path.join(tmpDir, 'pkg-home');
+      fs.mkdirSync(pkgDir, { recursive: true });
+      fs.mkdirSync(pkgHome, { recursive: true });
+      fs.copyFileSync(path.join(rootDir, 'install.mjs'), path.join(pkgDir, 'install.mjs'));
+      fs.copyFileSync(path.join(rootDir, 'package.json'), path.join(pkgDir, 'package.json'));
+      fs.copyFileSync(path.join(rootDir, 'plugin.json'), path.join(pkgDir, 'plugin.json'));
+      fs.cpSync(path.join(rootDir, 'lib'), path.join(pkgDir, 'lib'), { recursive: true });
+
+      const noUiRun = spawnSync(
+        process.execPath,
+        [path.join(pkgDir, 'install.mjs'), '--target', 'antigravity'],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, USERPROFILE: pkgHome, HOME: pkgHome },
+        },
+      );
+      const combinedOut = `${noUiRun.stdout}\n${noUiRun.stderr}`;
+      assert(
+        noUiRun.status === 1,
+        `Expected exit code 1 when ui/dist/index.html and vite are both absent, got ${noUiRun.status}: ${combinedOut}`,
+      );
+      assert(
+        combinedOut.includes('ignore-scripts=true') &&
+          combinedOut.includes('npx --yes --ignore-scripts=false') &&
+          !combinedOut.includes('UNRESOLVED_ENTRY') &&
+          !combinedOut.includes("'vite' is not recognized"),
+        `Expected clear actionable ignore-scripts=true message without cryptic vite/Rollup error, got:\n${combinedOut}`,
+      );
+    }
+
+    // 12d. P2 .gitattributes exists & install.mjs has pure LF line endings
+    {
+      const gitattributesPath = path.join(rootDir, '.gitattributes');
+      assert(fs.existsSync(gitattributesPath), '.gitattributes must exist in repository root');
+      const gaContent = fs.readFileSync(gitattributesPath, 'utf8');
+      assert(
+        gaContent.includes('*.mjs') && gaContent.includes('eol=lf'),
+        `.gitattributes must enforce eol=lf for *.mjs: ${gaContent}`,
+      );
+      const installBuf = fs.readFileSync(path.join(rootDir, 'install.mjs'));
+      assert(!installBuf.includes(Buffer.from('\r\n')), 'install.mjs must contain zero CRLF (\\r\\n) bytes');
+      assert(
+        installBuf.toString('utf8').startsWith('#!/usr/bin/env node\n'),
+        'install.mjs must start with LF shebang #!/usr/bin/env node\\n',
+      );
+    }
+
+    // 12e. Visual SVG assets integrity, GitHub-safe vector check & zero personal info
+    {
+      const svgPaths = [
+        path.join(rootDir, 'assets', 'preview-card.svg'),
+        path.join(rootDir, 'assets', 'social-preview.svg'),
+      ];
+      for (const svgPath of svgPaths) {
+        assert(fs.existsSync(svgPath), `Missing SVG asset: ${svgPath}`);
+        const rawBuf = fs.readFileSync(svgPath);
+        assert(!rawBuf.includes(Buffer.from('\r\n')), `SVG asset must use LF line endings: ${svgPath}`);
+        const content = rawBuf.toString('utf8').trim();
+        assert(
+          content.startsWith('<svg ') && content.includes('xmlns="http://www.w3.org/2000/svg"') && content.endsWith('</svg>'),
+          `SVG asset is not a well-formed root <svg> document: ${svgPath}`,
+        );
+        assert(
+          !/<foreignObject\b/i.test(content),
+          `SVG asset must not contain <foreignObject> (stripped by GitHub sanitizer): ${svgPath}`,
+        );
+        const withoutComments = content.replace(/<!--[\s\S]*?-->/g, '');
+        assert(
+          !/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/.test(withoutComments),
+          `SVG asset contains unescaped ampersand (invalid XML): ${svgPath}`,
+        );
+        const externalUrls = content.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+        const disallowedUrls = externalUrls.filter((u) => u !== 'http://www.w3.org/2000/svg');
+        assert(
+          disallowedUrls.length === 0,
+          `SVG asset must not reference external URLs: ${svgPath} -> ${disallowedUrls.join(', ')}`,
+        );
+        assert(
+          !/\bASUS\b/i.test(content) && !/C:\\Users\\/i.test(content) && !/C:\/Users\//i.test(content),
+          `SVG asset must not contain personal info or machine paths: ${svgPath}`,
+        );
+      }
+    }
+
+    console.log('[PASS] v1.3.1 installer hardening (.cmd/PATH shim install & uninstall, CODEX_HOME/CLAUDE_CONFIG_DIR, ignore-scripts=true guard, .gitattributes/LF, SVG hygiene) verified.');
   }
 
   console.log('\nAll Context Handoff tests & benchmarks passed!');

@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="title desc">
+  <title id="title">Context Handoff Interactive Card Preview</title>
+  <desc id="desc">Dark slate preview of the Context Handoff Antigravity MCP App card showing Silent Compaction Radar alert, exact token gauge, one-click HANDOFF.md fresh window launcher, and Model and Reasoning Effort picker.</desc>
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="960" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090e1a"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111b33"/>
+    </linearGradient>
+    <radialGradient id="glowIndigo" cx="18%" cy="16%" r="55%">
+      <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#4f46e5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowAmber" cx="52%" cy="38%" r="42%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="logoGrad" x1="0" y1="0" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="gaugeGrad" x1="44" y1="0" x2="360" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="65%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="primaryBtn" x1="44" y1="342" x2="396" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#020617" flood-opacity="0.55"/>
+    </filter>
+    <clipPath id="mainCardClip">
+      <rect x="24" y="24" width="596" height="492" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="0" y="0" width="960" height="540" rx="20" fill="url(#canvasBg)"/>
+  <rect x="0" y="0" width="960" height="540" rx="20" fill="url(#glowIndigo)"/>
+  <rect x="0" y="0" width="960" height="540" rx="20" fill="url(#glowAmber)"/>
+  <rect x="0.75" y="0.75" width="958.5" height="538.5" rx="19.25" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- MAIN PANEL: Context Handoff Interactive Card -->
+  <g filter="url(#cardShadow)">
+    <rect x="24" y="24" width="596" height="492" rx="16" fill="#0f172a" stroke="#f59e0b" stroke-opacity="0.48" stroke-width="1.4"/>
+  </g>
+
+  <g clip-path="url(#mainCardClip)">
+    <!-- Card Header -->
+    <rect x="24" y="24" width="596" height="52" fill="#162033"/>
+    <line x1="24" y1="76" x2="620" y2="76" stroke="#24324a" stroke-width="1"/>
+
+    <!-- Mini Logo Icon -->
+    <g transform="translate(42, 37)">
+      <rect x="0" y="0" width="26" height="26" rx="7" fill="url(#logoGrad)"/>
+      <rect x="5" y="6.5" width="10" height="9" rx="2" fill="#ffffff" fill-opacity="0.16" stroke="#bfdbfe" stroke-width="1.4"/>
+      <rect x="11" y="11" width="10" height="9" rx="2" fill="#1e1b4b" fill-opacity="0.55" stroke="#ffffff" stroke-width="1.4"/>
+      <path d="M14 15.5h4.5m0 0-1.8-1.8m1.8 1.8-1.8 1.8" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="20.5" cy="6" r="2" fill="#34d399"/>
+    </g>
+
+    <!-- Status Pulse Dot + Title -->
+    <circle cx="80" cy="50" r="7" fill="#f59e0b" fill-opacity="0.22"/>
+    <circle cx="80" cy="50" r="3.8" fill="#f59e0b"/>
+    <text x="93" y="54.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Context Handoff · 上下文接力</text>
+
+    <!-- Status Badge -->
+    <rect x="412" y="37" width="190" height="26" rx="13" fill="#f59e0b" fill-opacity="0.16" stroke="#fbbf24" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="426" cy="50" r="3" fill="#fbbf24"/>
+    <text x="435" y="54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#fbbf24">Silent Compaction Detected</text>
+
+    <!-- Active Window Switcher Bar -->
+    <rect x="24" y="76" width="596" height="40" fill="#0d1526"/>
+    <line x1="24" y1="116" x2="620" y2="116" stroke="#1e293b" stroke-width="1"/>
+    <text x="44" y="100" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#94a3b8">Window</text>
+
+    <rect x="98" y="83" width="444" height="26" rx="7" fill="#162033" stroke="#2d3c56" stroke-width="1"/>
+    <circle cx="112" cy="96" r="3.5" fill="#34d399"/>
+    <text x="123" y="100" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#e2e8f0">当前窗口 · Auth Refactor · 172.0k</text>
+    <path d="M524 94l4 4 4-4" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+    <rect x="550" y="83" width="52" height="26" rx="7" fill="#6366f1" fill-opacity="0.18" stroke="#818cf8" stroke-opacity="0.4" stroke-width="1"/>
+    <text x="576" y="100" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#a5b4fc">Auto</text>
+
+    <!-- Amber Silent Compaction Radar Banner -->
+    <rect x="42" y="128" width="560" height="100" rx="11" fill="#f59e0b" fill-opacity="0.13" stroke="#fbbf24" stroke-opacity="0.58" stroke-width="1.4"/>
+
+    <!-- Warning Triangle Vector Icon -->
+    <g transform="translate(56, 140)">
+      <path d="M8 1.5L14.8 13.5H1.2L8 1.5Z" fill="#f59e0b" fill-opacity="0.22" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/>
+      <line x1="8" y1="5.8" x2="8" y2="9.6" stroke="#fde68a" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="8" cy="11.7" r="0.95" fill="#fde68a"/>
+    </g>
+    <text x="79" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#fde68a">Silent Compaction Detected: 172.0k → 114.0k (-34%)</text>
+    <text x="57" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#fef3c7" fill-opacity="0.92">Backend compressed history silently. Use /rewind + Handoff to rescue lost constraints.</text>
+
+    <!-- 1-Click Adaptive Button -->
+    <rect x="56" y="188" width="206" height="28" rx="8" fill="#f59e0b"/>
+    <path d="M72.5 194.5L66.5 202.5H71.2L69.8 209.5L76.2 201H71.5L72.5 194.5Z" fill="#111827"/>
+    <text x="83" y="206.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#111827">Lower threshold to 136k</text>
+
+    <!-- Dismiss Button -->
+    <rect x="272" y="188" width="76" height="28" rx="8" fill="#0f172a" fill-opacity="0.55" stroke="#fbbf24" stroke-opacity="0.42" stroke-width="1"/>
+    <text x="310" y="206.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#fde68a">Dismiss</text>
+
+    <text x="588" y="206" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#fbbf24" fill-opacity="0.82">80% pre-emptive ceiling</text>
+
+    <!-- Context Gauge Section -->
+    <text x="44" y="266" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="26" font-weight="700" fill="#f8fafc" letter-spacing="-0.5">114.0k</text>
+    <text x="134" y="266" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#94a3b8">tokens</text>
+
+    <rect x="184" y="248" width="84" height="22" rx="11" fill="#f59e0b" fill-opacity="0.14" stroke="#fbbf24" stroke-opacity="0.35" stroke-width="1"/>
+    <text x="226" y="263" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#fbbf24">Peak 172.0k</text>
+
+    <text x="602" y="266" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#94a3b8">Threshold 256k · 1M window</text>
+
+    <!-- Gauge Track + Ghost Peak + Gradient Fill -->
+    <rect x="44" y="278" width="558" height="10" rx="5" fill="#1e293b"/>
+    <rect x="44" y="278" width="375" height="10" rx="5" fill="#f59e0b" fill-opacity="0.22"/>
+    <rect x="44" y="278" width="248" height="10" rx="5" fill="url(#gaugeGrad)"/>
+    <!-- Adaptive 136k marker -->
+    <line x1="340" y1="275" x2="340" y2="291" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="2 2"/>
+
+    <!-- Exact Token Chips -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="500">
+      <rect x="44" y="300" width="106" height="24" rx="6" fill="#162033" stroke="#2d3c56" stroke-width="1"/>
+      <circle cx="57" cy="312" r="3.2" fill="#34d399"/>
+      <text x="67" y="316" fill="#e2e8f0">Exact tokens</text>
+
+      <rect x="158" y="300" width="84" height="24" rx="6" fill="#162033" stroke="#2d3c56" stroke-width="1"/>
+      <text x="200" y="316" text-anchor="middle" fill="#cbd5e1">Cache 89%</text>
+
+      <rect x="250" y="300" width="74" height="24" rx="6" fill="#162033" stroke="#2d3c56" stroke-width="1"/>
+      <text x="287" y="316" text-anchor="middle" fill="#cbd5e1">18 turns</text>
+
+      <rect x="332" y="300" width="108" height="24" rx="6" fill="#162033" stroke="#2d3c56" stroke-width="1"/>
+      <text x="386" y="316" text-anchor="middle" fill="#94a3b8">~1.4 ms parse</text>
+
+      <rect x="514" y="300" width="88" height="24" rx="12" fill="#6366f1" fill-opacity="0.16" stroke="#818cf8" stroke-opacity="0.35" stroke-width="1"/>
+      <text x="558" y="316" text-anchor="middle" font-weight="600" fill="#a5b4fc">Antigravity</text>
+    </g>
+
+    <!-- Primary CTA Action Row -->
+    <rect x="44" y="340" width="356" height="38" rx="9" fill="url(#primaryBtn)"/>
+    <!-- Crisp Rocket Vector Icon -->
+    <g transform="translate(68, 351)" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 1.5C11.5 1.5 14 2.5 14.5 2.5C14.5 3 15.5 5.5 15.5 8.5C13.5 10.5 11 12 9 12.5L5.5 9C6 7 7.5 4.5 8.5 1.5Z"/>
+      <path d="M5.5 9L2.5 10L4 12.5L6.5 14L7.5 11"/>
+      <circle cx="11" cy="5.5" r="1" fill="#ffffff" stroke="none"/>
+    </g>
+    <text x="91" y="363.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Generate HANDOFF.md &amp; Open Fresh Window</text>
+
+    <rect x="408" y="340" width="122" height="38" rx="9" fill="#162033" stroke="#334155" stroke-width="1"/>
+    <text x="469" y="363.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Snooze +128k</text>
+
+    <rect x="538" y="340" width="64" height="38" rx="9" fill="#162033" stroke="#334155" stroke-width="1"/>
+    <text x="570" y="363.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#cbd5e1">Mute</text>
+
+    <!-- Model & Reasoning Effort Picker Drawer -->
+    <rect x="24" y="394" width="596" height="122" fill="#131c2e"/>
+    <line x1="24" y1="394" x2="620" y2="394" stroke="#24324a" stroke-width="1"/>
+
+    <!-- Settings Subheader -->
+    <g transform="translate(44, 408)" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-linecap="round">
+      <circle cx="6.5" cy="6.5" r="2.2"/>
+      <path d="M6.5 1.5v1.4M6.5 10.1v1.4M1.5 6.5h1.4M10.1 6.5h1.4M2.9 2.9l1 1M9.1 9.1l1 1M10.1 2.9l-1 1M3.9 9.1l-1 1"/>
+    </g>
+    <text x="63" y="419" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#cbd5e1">Model &amp; Reasoning Effort</text>
+
+    <rect x="438" y="403" width="164" height="22" rx="6" fill="#6366f1" fill-opacity="0.18" stroke="#818cf8" stroke-opacity="0.32" stroke-width="1"/>
+    <text x="520" y="418" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#a5b4fc">Gemini 4 Neon · High</text>
+
+    <!-- Model Dropdown Row -->
+    <text x="44" y="454" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#94a3b8">Model</text>
+    <rect x="104" y="434" width="420" height="30" rx="7" fill="#0d1526" stroke="#2d3c56" stroke-width="1"/>
+    <text x="116" y="453.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#f1f5f9">Gemini 4 Neon</text>
+    <text x="498" y="453" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#64748b">Live · agy models</text>
+    <path d="M508 447l4 4 4-4" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+    <rect x="532" y="434" width="70" height="30" rx="7" fill="#162033" stroke="#2d3c56" stroke-width="1"/>
+    <text x="567" y="453.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#cbd5e1">↻ Scan</text>
+
+    <!-- Reasoning Effort Pills Row -->
+    <text x="44" y="494" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#94a3b8">Effort</text>
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600">
+      <rect x="104" y="474" width="68" height="28" rx="7" fill="#0d1526" stroke="#2d3c56" stroke-width="1"/>
+      <text x="138" y="492.5" text-anchor="middle" fill="#94a3b8">Low</text>
+
+      <rect x="180" y="474" width="84" height="28" rx="7" fill="#0d1526" stroke="#2d3c56" stroke-width="1"/>
+      <text x="222" y="492.5" text-anchor="middle" fill="#94a3b8">Medium</text>
+
+      <rect x="272" y="474" width="88" height="28" rx="7" fill="#4f46e5" stroke="#818cf8" stroke-width="1"/>
+      <text x="307" y="492.5" text-anchor="middle" fill="#ffffff">High</text>
+      <path d="M332 488.2l3.2 3.2 6.2-6.6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+      <rect x="368" y="474" width="76" height="28" rx="7" fill="#0d1526" stroke="#2d3c56" stroke-width="1"/>
+      <text x="406" y="492.5" text-anchor="middle" fill="#94a3b8">XHigh</text>
+    </g>
+  </g>
+
+  <!-- RIGHT COLUMN: 3-Second Architecture & Output Summary -->
+  <!-- Card 1: 3-Step Workflow -->
+  <g filter="url(#cardShadow)">
+    <rect x="638" y="24" width="298" height="190" rx="14" fill="#111a2e" stroke="#24324a" stroke-width="1.2"/>
+  </g>
+  <text x="656" y="49" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#94a3b8" letter-spacing="0.6">HOW IT PROTECTS YOUR FLOW</text>
+  <line x1="656" y1="60" x2="918" y2="60" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Step 1 -->
+  <circle cx="668" cy="84" r="11" fill="#4f46e5" fill-opacity="0.22" stroke="#818cf8" stroke-width="1"/>
+  <text x="668" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#a5b4fc">1</text>
+  <text x="688" y="82" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f1f5f9">Exact Token Monitoring</text>
+  <text x="688" y="98" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#94a3b8">~1.4 ms JSONL tail-read &amp; read-only SQLite</text>
+
+  <!-- Step 2 -->
+  <circle cx="668" cy="134" r="11" fill="#f59e0b" fill-opacity="0.2" stroke="#fbbf24" stroke-width="1"/>
+  <text x="668" y="138" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#fbbf24">2</text>
+  <text x="688" y="132" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f1f5f9">Silent Compaction Radar</text>
+  <text x="688" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#94a3b8">Detects hidden drops; ignores /rewind</text>
+
+  <!-- Step 3 -->
+  <circle cx="668" cy="184" r="11" fill="#10b981" fill-opacity="0.2" stroke="#34d399" stroke-width="1"/>
+  <text x="668" y="188" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#34d399">3</text>
+  <text x="688" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f1f5f9">1-Click Fresh Window</text>
+  <text x="688" y="198" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#94a3b8">Distills brief &amp; launches clean session</text>
+
+  <!-- Card 2: Structured HANDOFF.md Preview -->
+  <g filter="url(#cardShadow)">
+    <rect x="638" y="228" width="298" height="158" rx="14" fill="#0c1322" stroke="#24324a" stroke-width="1.2"/>
+  </g>
+  <circle cx="656" cy="246" r="3.5" fill="#ef4444" fill-opacity="0.7"/>
+  <circle cx="668" cy="246" r="3.5" fill="#f59e0b" fill-opacity="0.7"/>
+  <circle cx="680" cy="246" r="3.5" fill="#10b981" fill-opacity="0.7"/>
+  <text x="694" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#cbd5e1">.context-handoff/HANDOFF.md</text>
+  <line x1="638" y1="260" x2="936" y2="260" stroke="#1e293b" stroke-width="1"/>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">
+    <text x="654" y="280" fill="#818cf8" font-weight="700">## Goal</text>
+    <text x="654" y="296" fill="#cbd5e1">Refactor OAuth2 token refresh flow</text>
+
+    <text x="654" y="317" fill="#34d399" font-weight="700">## Completed</text>
+    <text x="654" y="333" fill="#cbd5e1">src/auth/refresh.ts (+12 unit tests)</text>
+
+    <text x="654" y="354" fill="#fbbf24" font-weight="700">## Pitfalls &amp; Next</text>
+    <text x="654" y="370" fill="#cbd5e1">Guard lock; wire retry interceptor</text>
+  </g>
+
+  <!-- Card 3: Native Multi-Harness Pills -->
+  <g filter="url(#cardShadow)">
+    <rect x="638" y="400" width="298" height="116" rx="14" fill="#111a2e" stroke="#24324a" stroke-width="1.2"/>
+  </g>
+  <text x="656" y="423" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#94a3b8" letter-spacing="0.6">NATIVE MULTI-HARNESS SUPPORT</text>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">
+    <rect x="654" y="434" width="266" height="22" rx="6" fill="#162033" stroke="#24324a" stroke-width="1"/>
+    <circle cx="666" cy="445" r="3" fill="#818cf8"/>
+    <text x="676" y="449" font-weight="600" fill="#f1f5f9">Antigravity</text>
+    <text x="910" y="449" text-anchor="end" font-size="10.5" fill="#94a3b8">MCP App + Native Hooks</text>
+
+    <rect x="654" y="460" width="266" height="22" rx="6" fill="#162033" stroke="#24324a" stroke-width="1"/>
+    <circle cx="666" cy="471" r="3" fill="#34d399"/>
+    <text x="676" y="475" font-weight="600" fill="#f1f5f9">OpenAI Codex</text>
+    <text x="910" y="475" text-anchor="end" font-size="10.5" fill="#94a3b8">Read-only SQLite + Skill</text>
+
+    <rect x="654" y="486" width="266" height="22" rx="6" fill="#162033" stroke="#24324a" stroke-width="1"/>
+    <circle cx="666" cy="497" r="3" fill="#fbbf24"/>
+    <text x="676" y="501" font-weight="600" fill="#f1f5f9">Claude Code</text>
+    <text x="910" y="501" text-anchor="end" font-size="10.5" fill="#94a3b8">Hook + /handoff Command</text>
+  </g>
+</svg>

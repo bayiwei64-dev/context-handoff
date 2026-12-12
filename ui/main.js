@@ -4,7 +4,7 @@ import {
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
 
-const app = new App({ name: 'Context Handoff', version: '1.3.0' }, {});
+const app = new App({ name: 'Context Handoff', version: '1.3.1' }, {});
 
 const state = {
   dashboard: null,

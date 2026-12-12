@@ -5,6 +5,27 @@ All notable changes to **Context Handoff** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-12
+
+### Fixed
+- **Windows `.cmd`/`.bat` Shim Support (`install.mjs` & `lib/models.mjs`)**:
+  - Replaced direct `spawnSync` calls for external CLIs (`claude`, `codex`, `npm`, and `agy`) with a cross-platform Windows executable resolver that prioritizes `.exe`/`.com`/`.cmd`/`.bat` over extensionless POSIX shims returned by `where` and invokes `.cmd`/`.bat` shims safely via `cmd.exe /d /s /c` with `windowsVerbatimArguments: true` and `cross-spawn`-grade argument escaping (protecting spaces, `&`, `'`, `"`, `%`, and CJK paths without hitting Node CVE-2024-27980 `ENOENT`/`EINVAL`).
+  - Surfaced spawn error details (`res.error?.message` / exit code) on non-zero CLI invocations so failed MCP registration or removal is never silently swallowed.
+- **Graceful `ignore-scripts=true` Handling (`install.mjs`)**:
+  - Checks whether local Vite build sources (`ui/index.html`, `vite.config.js`, and local `vite`) exist before attempting `npm run build:ui` when `ui/dist/index.html` is missing.
+  - Exits cleanly with an actionable guide explaining `ignore-scripts=true` and providing exact working commands (`npx --yes --ignore-scripts=false github:bayiwei64-dev/context-handoff` or Option 3 `git clone`) instead of crashing inside Rollup/Vite.
+- **Custom Harness Directories (`lib/harnesses.mjs`)**:
+  - `detectInstalledHarnesses()` now respects `CODEX_HOME` and `CLAUDE_CONFIG_DIR` environment variables instead of hardcoding `~/.codex` and `~/.claude`, matching `install.mjs` path resolution for `--status` and `--target auto`.
+
+### Changed
+- **Node >= 20 Requirement & Lockfile Packaging (`package.json`, `package-lock.json`)**:
+  - Updated `engines.node` to `>=20.0.0` to match `@modelcontextprotocol/sdk` / `@hono/node-server` dependencies and CI coverage.
+  - Added `package-lock.json` and `assets/preview-card.svg` to `package.json` `"files"` so `npx` runtime installs preserve pinned dependency versions.
+- **Cross-Platform Line Endings & Installer UX (`.gitattributes`, `install.mjs`)**:
+  - Added `.gitattributes` enforcing LF line endings (`eol=lf`) across source, config, script, markdown, and SVG files to prevent Windows CRLF regressions breaking macOS/Linux shebangs.
+  - Printed the ready-to-paste `claude mcp add --scope user context-handoff -- node ...` command when `claude` CLI is not in `PATH` (or if `claude mcp add` fails).
+  - Added a clear hint when `--target auto` detects zero installed harnesses and defaults to Antigravity, pointing Claude Code and Codex users to `--target claude-code` / `--target codex`.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added
